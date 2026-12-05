@@ -39,7 +39,7 @@ import { applyFloorDelivery } from './floorDelivery';
 // Both the AskMe (#human) tab and the Triggers tab live here. Triggers replaced
 // the old Schedules tab: schedules are now one of four trigger types, and the
 // whole surface lives in ./triggers (see src/shared/triggers.ts for the contract).
-type CCTab = 'terminal' | 'floor' | 'tasks' | 'human' | 'triggers' | 'trigger-history'
+type CCTab = 'chat' | 'terminal' | 'floor' | 'tasks' | 'human' | 'triggers' | 'trigger-history'
   | 'memory' | 'graph' | 'activity' | 'skills' | 'workers';
 
 /** A GitHub issue as returned by `window.cth.githubIssues` (labels/assignees flattened). */
@@ -54,6 +54,7 @@ interface GHIssue {
 
 /** Canonical tab order. Not every entry is always shown — see `visibleTabs`. */
 const TABS: { key: CCTab; labelKey: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
+  { key: 'chat', labelKey: '', icon: 'sparkle' },
   { key: 'terminal', labelKey: 'commandCenter.tabs.terminal', icon: 'terminal' },
   { key: 'floor', labelKey: 'commandCenter.tabs.floor', icon: 'mcp' },
   { key: 'tasks', labelKey: 'commandCenter.tabs.tasks', icon: 'check' },
@@ -73,7 +74,7 @@ const TABS: { key: CCTab; labelKey: string; icon: Parameters<typeof Icon>[0]['na
  *  cols/rows and corrupt the display. */
 export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent; fullscreen?: boolean }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<CCTab>('terminal');
+  const [tab, setTab] = useState<CCTab>(fullscreen ? 'terminal' : 'chat');
   // The trigger-history ledger has nothing to say until an outside party can
   // reach us, so its tab appears only once an org key or a webhook exists. This
   // is the first config-gated tab in the panel: TABS stays the canonical order
@@ -85,7 +86,14 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
   useEffect(() => {
     if (!showHistory && tab === 'trigger-history') setTab('terminal');
   }, [showHistory, tab]);
-  const visibleTabs = TABS.filter((t) => t.key !== 'trigger-history' || showHistory);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const primary = new Set<CCTab>(['chat', 'tasks', 'human']);
+  const visibleTabs = TABS.filter((item) =>
+    (fullscreen || advancedOpen || primary.has(item.key) || item.key === tab)
+    && (item.key !== 'trigger-history' || showHistory)
+  );
+  const tabLabel = (item: typeof TABS[number]) =>
+    item.key === 'chat' ? 'Chat' : item.key === 'human' ? 'Approvals' : t(item.labelKey);
 
   // External tab requests (the office task board → 'tasks', the boss-room
   // calendar → 'triggers'). seq-keyed so clicking again re-opens the tab even
@@ -142,12 +150,12 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
     <PixelPanel
       variant="default"
       noPadding
-      style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 0, overflow: 'hidden' }}
+      style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 0, overflow: 'hidden', borderRadius: 14 }}
     >
       {/* Header */}
       <div style={{
         display: 'flex', alignItems: 'center', gap: 8,
-        padding: '6px 8px', background: 'var(--cth-cream-100)',
+        padding: '12px', background: 'var(--cth-cream-100)',
         borderBottom: '1px solid var(--cth-ink-700)', flexShrink: 0
       }}>
         <div style={{
@@ -163,9 +171,9 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
             wide buttons — everything here is single-line by construction. */}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{
-            fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '14px', color: 'var(--cth-ink-900)',
+            fontFamily: 'var(--cth-font-ui)', fontWeight: 700, fontSize: 17, lineHeight: '22px', color: 'var(--cth-ink-900)',
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-          }}>{t('commandCenter.title')}</div>
+          }}>{agent.isGod ? 'Office Manager' : agent.name}</div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 1, minWidth: 0 }}>
             <PixelBadge status={agent.status} />
             <span style={{
@@ -274,13 +282,23 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
               fontFamily: 'var(--cth-font-ui)', fontSize: 13
             }}
           >
-            <Icon name={tabDef.icon} /> {t(tabDef.labelKey)}
+            <Icon name={tabDef.icon} /> {tabLabel(tabDef)}
           </button>
         ))}
       </div>
 
       {/* Body */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        {tab === 'chat' && (
+          <>
+            <div style={{ flex: 1, minHeight: 0, padding: 12, overflow: 'auto' }}>
+              <PixelButton variant="secondary" size="sm" onClick={() => setTab('terminal')}>
+                Open conversation &amp; engine setup
+              </PixelButton>
+            </div>
+            <MessageQueueComposer agent={agent} />
+          </>
+        )}
         {tab === 'terminal' && (
           isFullscreenedHere ? (
             <Centered>{t('commandCenter.terminalFullscreen')}</Centered>
@@ -328,6 +346,13 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
         {tab === 'skills' && <SkillsTab agentCwd={agent.cwd} />}
         {tab === 'workers' && <WorkersTab />}
       </div>
+      {!fullscreen && (
+        <button type="button" aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen((open) => !open)}
+          style={{ padding: '9px 12px', textAlign: 'start', cursor: 'pointer', background: 'var(--cth-cream-100)', color: 'var(--cth-ink-900)', border: 'none', borderTop: '1px solid var(--cth-ink-100)' }}>
+          {advancedOpen ? '−' : '+'} Advanced tools
+        </button>
+      )}
     </PixelPanel>
   );
 }

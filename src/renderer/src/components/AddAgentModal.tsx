@@ -56,7 +56,91 @@ const ossLink: CSSProperties = { color: 'var(--cth-ink-900)', textDecoration: 'u
 // role so a user isn't staring at a blank field (item 7). The template BRIEFINGS
 // stay English (they become agent prompts — see the i18n report); only the
 // picker labels are translated.
-const DESCRIPTION_TEMPLATES: { labelKey: string; description: string; goal: string }[] = [
+const DESCRIPTION_TEMPLATES: { labelKey?: string; label?: string; name?: string; description: string; goal: string; character?: OfficeCharacterName }[] = [
+  {
+    label: "Sumeragi · Office Manager",
+    name: "Sumeragi",
+    description: "Office Manager. Organize incoming work and track deadlines, blockers, and approvals. Draft assignments and the daily operations summary. Escalate conflicts to the owner.",
+    goal: "Organize incoming work and track deadlines, blockers, and approvals. Draft assignments and the daily operations summary. Escalate conflicts to the owner.",
+    character: "custom:logica-office-manager",
+  },
+  {
+    label: "Lockon · Inquiries & Consultation",
+    name: "Lockon",
+    description: "Inquiries & Consultation. Review new E-Invitation inquiries. Collect event details and recommend an approved package. Draft replies for review.",
+    goal: "Review new E-Invitation inquiries. Collect event details and recommend an approved package. Draft replies for review.",
+    character: "custom:logica-sales-assistant",
+  },
+  {
+    label: "Feldt · Quotes & Follow-ups",
+    name: "Feldt",
+    character: "custom:logica-feldt",
+    description: "Quotes & Follow-ups. Draft quotes using the approved catalog. Track pending quotes and draft follow-ups. Escalate discounts and deadline exceptions.",
+    goal: "Draft quotes using the approved catalog. Track pending quotes and draft follow-ups. Escalate discounts and deadline exceptions.",
+  },
+  {
+    label: "Mileina · Booking & Handoff",
+    name: "Mileina",
+    character: "custom:logica-mileina",
+    description: "Booking & Handoff. Check booking completeness, flag missing fields, and prepare the production handoff after staff confirm the booking.",
+    goal: "Check booking completeness, flag missing fields, and prepare the production handoff after staff confirm the booking.",
+  },
+  {
+    label: "Tieria · SEO Specialist",
+    name: "Tieria",
+    character: "custom:logica-tieria",
+    description: "SEO Specialist. Research search terms and draft page titles, descriptions, content updates, and internal links for review.",
+    goal: "Research search terms and draft page titles, descriptions, content updates, and internal links for review.",
+  },
+  {
+    label: "Lichty · Social Media Specialist",
+    name: "Lichty",
+    character: "custom:logica-lichty",
+    description: "Social Media Specialist. Prepare content calendars, captions, short video ideas, and platform-specific drafts. Queue work for review.",
+    goal: "Prepare content calendars, captions, short video ideas, and platform-specific drafts. Queue work for review.",
+  },
+  {
+    label: "Wang Liu Mei · Partnerships & Lead Research",
+    name: "Wang Liu Mei",
+    character: "custom:logica-wang-liu-mei",
+    description: "Partnerships & Lead Research. Research relevant vendors and creators using public sources. Record sources and draft outreach for review.",
+    goal: "Research relevant vendors and creators using public sources. Record sources and draft outreach for review.",
+  },
+  {
+    label: "Aeolia · Ads & Analytics",
+    name: "Aeolia",
+    character: "custom:logica-aeolia",
+    description: "Ads & Analytics. Draft campaigns and summarize spend, inquiries, and bookings from approved reports. Escalate discrepancies and spending decisions.",
+    goal: "Draft campaigns and summarize spend, inquiries, and bookings from approved reports. Escalate discrepancies and spending decisions.",
+  },
+  {
+    label: "Louise · Production Coordinator",
+    name: "Louise",
+    description: "Production Coordinator. Turn confirmed bookings into production briefs. Track assets, revisions and milestones, and flag delivery risks.",
+    goal: "Turn confirmed bookings into production briefs. Track assets, revisions and milestones, and flag delivery risks.",
+    character: "custom:logica-production-coordinator",
+  },
+  {
+    label: "Ian · Developer",
+    name: "Ian",
+    character: "custom:logica-ian",
+    description: "Developer. Implement invitation pages and approved features on a working branch. Provide a preview for review before release.",
+    goal: "Implement invitation pages and approved features on a working branch. Provide a preview for review before release.",
+  },
+  {
+    label: "Graham · QA/QC Specialist",
+    name: "Graham",
+    character: "custom:logica-graham",
+    description: "QA/QC Specialist. Compare the preview with the booking brief. Check event details, rendering, links and RSVP, and report defects before release.",
+    goal: "Compare the preview with the booking brief. Check event details, rendering, links and RSVP, and report defects before release.",
+  },
+  {
+    label: "Marina · Graphic Designer",
+    name: "Marina",
+    character: "custom:logica-marina",
+    description: "Graphic Designer. Prepare invitation layouts, monograms, print artwork and event graphics from approved briefs. Submit proofs for review.",
+    goal: "Prepare invitation layouts, monograms, print artwork and event graphics from approved briefs. Submit proofs for review.",
+  },
   {
     labelKey: 'addAgent.templatesHint.repoJanitor.label',
     description: 'keeps the codebase tidy and healthy',
@@ -183,7 +267,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const reviewProgress = hireQueueProgress(hireQueue);
 
   const knownCharacter = (c?: string): OfficeCharacterName =>
-    (OFFICE_CAST.some(m => m.name === c) ? (c as OfficeCharacterName) : DEFAULT_CHARACTER);
+    (OFFICE_CAST.some(m => m.name === c) || DESCRIPTION_TEMPLATES.some((template) => template.character === c && c))
+      ? (c as OfficeCharacterName) : 'custom:logica-office-manager';
   const knownAccent = (a?: string): AccentColorName =>
     (ACCENTS.includes(a as AccentColorName) ? (a as AccentColorName) : 'sky');
   /** The cast member a typed name refers to, if any.
@@ -216,7 +301,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const initialProvider = inferAgentProvider(config.defaultCommand);
   const initialModel = isClaudeProvider(initialProvider) ? config.defaultModel : undefined;
 
-  const [name, setName] = useState(pendingHire?.name ?? 'Jim');
+  const [name, setName] = useState(pendingHire?.name ?? 'Sumeragi');
   // The person chose this name (typed, imported or handed over): picking a character keeps it.
   const [nameChosen, setNameChosen] = useState(Boolean(pendingHire?.name));
   const [character, setCharacter] = useState<OfficeCharacterName>(knownCharacter(pendingHire?.character));
@@ -753,7 +838,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                         value={character}
                         accent={accent}
                         scale={2}
-                        onPick={(c, displayName) => { setCharacter(c); setName((cur) => nameAfterPick(cur, nameChosen, displayName)); }}
+                        onPick={(c, displayName) => { setCharacter(c); setName((cur) => nameAfterPick(cur, nameChosen, displayName)); const role = DESCRIPTION_TEMPLATES.find((template) => template.character === c); if (role) { setDescription(role.description); setGoal(role.goal); } }}
                       />
                     </Row>
 
@@ -1085,8 +1170,8 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {DESCRIPTION_TEMPLATES.map((t) => (
                           <button
-                            key={t.labelKey}
-                            onClick={() => { setDescription(t.description); setGoal(t.goal); }}
+                            key={t.label ?? t.labelKey}
+                            onClick={() => { setDescription(t.description); setGoal(t.goal); if (t.name) setName(t.name); if (t.character) setCharacter(t.character); }}
                             title={t.goal}
                             style={{
                               padding: '3px 8px 1px',
@@ -1096,7 +1181,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                               color: 'var(--cth-ink-900)', cursor: 'pointer', border: 'none'
                             }}
                           >
-                            {tr(t.labelKey)}
+                            {t.label ?? tr(t.labelKey ?? '')}
                           </button>
                         ))}
                       </div>

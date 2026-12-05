@@ -1,3 +1,4 @@
+import { uprightLogicaSprite } from './logicaProjection';
 import { AnimatedSprite, Container, Graphics, Texture, type Ticker } from 'pixi.js';
 
 export type Direction = 'down' | 'up' | 'right' | 'left';
@@ -21,7 +22,7 @@ const ANIM_FRAMES: Record<AnimState, number[]> = {
 // Render characters a bit larger than their native 18×32 so heads/faces read
 // clearly on the floor. Applied to the container so the leg-crop mask (a child)
 // scales with the sprite and stays aligned.
-const CHAR_SCALE = 1.08;
+const CHAR_SCALE = 1.35;
 
 /** Ported from shahar061/the-office (office/characters/CharacterSprite.ts). */
 export class CharacterSprite {
@@ -59,7 +60,7 @@ export class CharacterSprite {
     this.frameH = this.sprite.texture.frame.height || this.sprite.height || 32;
 
     this.container.addChild(this.sprite);
-    this.container.scale.set(CHAR_SCALE);
+    this.container.setFromMatrix(uprightLogicaSprite(CHAR_SCALE));
   }
 
   /**

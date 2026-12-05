@@ -47,7 +47,7 @@ export interface TiledTilesetRef {
 export interface ZoneRect { x: number; y: number; width: number; height: number; }
 export interface Point { x: number; y: number; }
 
-const TILE_LAYERS = ['floor', 'walls', 'furniture-below', 'furniture-above'] as const;
+const TILE_LAYERS = ['floor'] as const;
 const COLLISION_LAYER = 'collision';
 const SPAWN_POINTS_LAYER = 'spawn-points';
 const ZONES_LAYER = 'zones';
@@ -78,6 +78,7 @@ export class TiledMapRenderer {
     this.markWalkableSpawnPoints();
     this.parseZones();
     this.buildTileLayers();
+
   }
 
   getContainer(): Container { return this.rootContainer; }

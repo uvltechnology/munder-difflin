@@ -899,6 +899,9 @@
     "commandAuto": "Command (auto mode on)",
     "templates": "Templates",
     "templatesHint": {
+      "logicaOfficeManager": { "label": "Logica Office Manager" },
+      "logicaInquiryAssistant": { "label": "Customer Inquiry & Sales" },
+      "logicaProductionCoordinator": { "label": "E-Invitation Production" },
       "repoJanitor": {
         "label": "Repo janitor"
       },
@@ -939,7 +942,7 @@
     "homeHoldsWorkspace": "{{path}} already holds a workspace. Go on to open it as it is, or choose another folder.",
     "homeIsFile": "{{path}} is a file, not a folder. Choose another folder.",
     "titles": {
-      "persona": "WELCOME TO MUNDER DIFFLIN",
+      "persona": "WELCOME TO LOGICA VIRTUAL OFFICE",
       "welcome": "MEET YOUR OFFICE",
       "home": "STEP 1 OF 4 · HARNESS HOME",
       "homePlain": "STEP 1 OF 4 · A HOME FOR THE APP",
@@ -951,8 +954,8 @@
       "done": "ALL SET"
     },
     "persona": {
-      "headline": "A CLONE OF YOU, WORKING 24/7",
-      "body": "Munder Difflin turns the CLI agent you already use into a clone of you — one that runs an office of long-running agents and keeps working while you're away. It manages everything around them: context, memory, tasks, triggers, environment, files, and integrations.",
+      "headline": "YOUR LOGICA AI TEAM",
+      "body": "Set up your AI workspace for Logica Technology and E-Invitation. Add workers to organize tasks, draft customer replies, and prepare production checklists for your review.",
       "bodyLocal": " Everything runs on this machine.",
       "ask": "FIRST — WHO ARE YOU? (we'll tailor the setup)",
       "technicalTitle": "I'M TECHNICAL",

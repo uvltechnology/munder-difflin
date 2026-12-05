@@ -1,3 +1,4 @@
+import logicaLogo from '@/assets/logica-brand.webp';
 import { useEffect, useLayoutEffect, useState, lazy, Suspense, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectedAgent } from '@/store/store';
@@ -44,8 +45,7 @@ import { TaskDetailOverlay } from '@/components/TaskDetailOverlay';
 import { IdePanel } from '@/ide/IdePanel';
 import { IdeShortcut } from '@/ide/IdeShortcut';
 import { AppOverlaySlot } from '@/components/AppSlots';
-import brandLogo from '@brand/logo.png?url';
-import { OWN_FRAME, windowBarRef } from '@/design/windowChrome';
+import { windowBarRef } from '@/design/windowChrome';
 import { WindowMenuButton } from '@/components/WindowMenuButton';
 
 /* The office floor is the ONLY owner of the app's Pixi/WebGL context. Loaded
@@ -425,10 +425,10 @@ export function App() {
       <div
         ref={windowBarRef}
         className="cth-titlebar-drag cth-window-bar cth-window-bar-flat"
-        data-window-bar-color="var(--cth-cream-200)"
+        data-window-bar-color="#28194c"
         style={{
           height: 36, minHeight: 36,
-          background: 'linear-gradient(180deg, var(--cth-cream-100) 0%, var(--cth-cream-200) 100%)',
+          background: '#28194c',
           borderBottom: '1px solid var(--cth-ink-300)',
           display: 'flex',
           alignItems: 'center',
@@ -438,27 +438,31 @@ export function App() {
           userSelect: 'none'
         }}
       >
-        {/* Off the Mac the menu button takes the logo's place. */}
         <WindowMenuButton />
-        {!OWN_FRAME && (
-          <img
-            src={brandLogo}
-            alt="Munder Difflin"
-            style={{ height: 20, width: 'auto', display: 'block' }}
-          />
-        )}
-        {/* v0.3.7: the version is no longer inert text. It doubles as the
-            update control (check, or open the page of a newer release). */}
-        <UpdateBadge />
-        <span style={{
-          fontFamily: 'var(--cth-font-ui)',
-          fontSize: 13,
-          color: 'var(--cth-ink-500)'
-        }}>
-          {config.autoMode ? 'auto mode on' : 'auto mode off'}
-        </span>
+        <img src={logicaLogo} alt="Logica" style={{ width: 30, height: 30, objectFit: 'cover', borderRadius: 6 }} />
+        <strong style={{ color: '#fff', whiteSpace: 'nowrap', fontSize: 15 }}>Logica Virtual Office</strong>
+        <nav aria-label="Logica navigation" className="cth-titlebar-nodrag"
+          style={{ display: 'flex', gap: 5 }}>
+          {(['Office', 'Team', 'Tasks'] as const).map((label) => (
+            <button key={label} type="button"
+              style={{ ...TOP_BUTTON, width: 'auto', paddingInline: 9, color: '#fff', background: '#543488', borderRadius: 6 }}
+              onClick={() => {
+                if (label === 'Team') {
+                  document.querySelector<HTMLElement>('[data-agent-strip] button')?.focus();
+                  return;
+                }
+                const state = useStore.getState();
+                const manager = state.agents.find((agent) => agent.isGod);
+                if (manager) state.select(manager.id);
+                state.requestCommandCenterTab(label === 'Tasks' ? 'tasks' : 'chat');
+              }}>
+              {label}
+            </button>
+          ))}
+        </nav>
         {/* Usage limits: 28 px to match the buttons beside it. It takes the
             right hand push. */}
+        <UpdateBadge />
         <LimitsChip />
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals

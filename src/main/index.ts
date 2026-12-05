@@ -4237,7 +4237,7 @@ function createWindow(opts: { floor?: boolean } = {}): BrowserWindow {
     title: officeTitle(),
     backgroundColor: '#FFF8E7',
     ...windowFrame(),
-    show: false,
+    show: process.platform === 'win32',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       // Keep Chromium's OS renderer sandbox active; privileged work stays behind
@@ -4414,7 +4414,10 @@ function createWindow(opts: { floor?: boolean } = {}): BrowserWindow {
   if (rendererUrl) {
     win.loadURL(rendererUrl);
   } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'));
+    void win.loadFile(join(__dirname, '../renderer/index.html')).catch((error) => {
+      console.error('[window] renderer failed to load:', error);
+      if (!win.isDestroyed()) dialog.showErrorBox('Logica Virtual Office', String(error));
+    });
   }
 
   win.on('closed', () => {

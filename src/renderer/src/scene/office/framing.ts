@@ -3,15 +3,9 @@
 //
 // Pure: the floor (office/OfficeFloor.tsx) and the registry (office/themeRegistry.ts) read it.
 
-/**
- * The Office's art inside its map. office.tmj is 34×22 tiles of 16 px (544×352); its outer
- * wall (the white edge) leaves 4 px see through on the left, right and bottom, and is 12 px thick.
- * OFFICE_ART is the wall's outside, OFFICE_FLOOR its inside: what The Office shows inside the shared
- * edge (FloorEdge.tsx). Its camera fits OFFICE_FLOOR, and its canvas is only as big as that, so the
- * art's own wall never shows inside the drawn one.
- */
-export const OFFICE_ART = { x: 4, y: 0, w: 536, h: 348 } as const;
-export const OFFICE_FLOOR = { x: 16, y: 12, w: 512, h: 324 } as const;
+/** Fit the expanded Logica floor inside the existing office panel. */
+export const OFFICE_ART = { x: 0, y: 0, w: 992, h: 480 } as const;
+export const OFFICE_FLOOR = OFFICE_ART;
 
 /**
  * The Office's edge, drawn round its box (FloorEdge.tsx): a 2 px dark line, a 6 px white band and

@@ -103,7 +103,7 @@ export function AgentStrip({ config }: AgentStripProps) {
       overflowX: 'auto',
       overflowY: 'hidden',
       borderTop: '1px solid var(--cth-ink-300)',
-      background: 'var(--cth-cream-200)',
+      background: 'var(--cth-cream-50)',
       // Tall enough for the god card to stand proud of the row (it's taller and
       // rides a drop shadow) plus the hover-lift on every card, without clipping.
       // 0.5.3: the card is 92 tall (Pam's Classic cards), the dock 124.
@@ -141,7 +141,7 @@ export function AgentStrip({ config }: AgentStripProps) {
         onClick={() => setAddAgentOpen(true)}
       >
         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
-          <Icon name="plus" /> {t('agentStrip.addAgent')}
+          <Icon name="plus" /> Add worker
         </span>
       </PixelButton>
       {/* ONE restore control, pinned to the strip's right edge. Busy (manual OR

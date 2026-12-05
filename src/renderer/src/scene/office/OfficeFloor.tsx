@@ -1,3 +1,6 @@
+import { createIsometricFurniture } from './logicaFurniture';
+import { logicaProjection, logicaViewSize } from './logicaProjection';
+import { createLogicaFloorDecor } from './logicaFloorDecor';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { floorPowerPreference, recordFloorRenderer } from '../graphicsProbe';
@@ -344,17 +347,24 @@ export function OfficeFloor() {
       const world = new Container();
       app.stage.addChild(world);
 
+      const floorProjection = new Container();
       const mapRenderer = new TiledMapRenderer(resolveThemeMap(theme), tilesetTextures);
-      world.addChild(mapRenderer.getContainer());
+      const mapWidth = mapRenderer.width * mapRenderer.tileSize;
+      const mapHeight = mapRenderer.height * mapRenderer.tileSize;
+      const projection = logicaProjection(mapHeight);
+      floorProjection.setFromMatrix(projection);
+      world.addChild(floorProjection);
+      floorProjection.addChild(mapRenderer.getContainer(), createLogicaFloorDecor());
       const charLayer = mapRenderer.getCharacterContainer();
+      const mapContainer = mapRenderer.getContainer();
+      mapContainer.addChildAt(createIsometricFurniture(mapRenderer), mapContainer.getChildIndex(charLayer));
       const tileCount = mapRenderer.getContainer().children.reduce(
         (n, c) => n + ((c as Container).children?.length ?? 0), 0);
       console.log(`[OfficeFloor] map ${mapRenderer.width}x${mapRenderer.height}, ${tileCount} tile sprites rendered`);
 
       const camera = new Camera(world);
-      camera.setMapSize(mapRenderer.width * mapRenderer.tileSize, mapRenderer.height * mapRenderer.tileSize);
-      // Fit the art, so the outer wall meets the box's edges (themeRegistry art).
-      camera.setArt(theme.art.x, theme.art.y, theme.art.w, theme.art.h);
+      const projectedSize = logicaViewSize(mapWidth, mapHeight);
+      camera.setMapSize(projectedSize.w, projectedSize.h);
       camera.setViewSize(app.screen.width, app.screen.height);
       camera.fitToScreen();
 
@@ -1702,7 +1712,8 @@ export function OfficeFloor() {
           const rt = s.selectedId ? runtimes.get(s.selectedId) : undefined;
           if (rt) {
             const p = rt.character.getPixelPosition();
-            camera.nudgeToward(p.x, p.y);
+            const point = projection.apply(p);
+            camera.nudgeToward(point.x, point.y);
           }
         }
       });
@@ -1978,7 +1989,8 @@ export function OfficeFloor() {
   return (
     <FloorEdge fill={hex(colors.ink[900])}>
       {(inner) => {
-        const r = fitRect(inner.w, inner.h, OFFICE_FLOOR.w, OFFICE_FLOOR.h);
+        const projected = logicaViewSize(OFFICE_FLOOR.w, OFFICE_FLOOR.h);
+        const r = fitRect(inner.w, inner.h, projected.w, projected.h);
         return <div ref={hostRef} style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, overflow: 'hidden', imageRendering: 'pixelated' }} />;
       }}
     </FloorEdge>

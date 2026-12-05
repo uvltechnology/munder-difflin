@@ -1,10 +1,11 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { LOGICA_AVATARS } from '@/scene/office/logicaAvatars';
+import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SpritePortrait } from './SpritePortrait';
 import { useStore } from '@/store/store';
-import { OFFICE_CAST, type OfficeCharacterName } from '@/scene/office/castRoster';
+import { type OfficeCharacterName } from '@/scene/office/castRoster';
 import type { AccentColorName } from '@/design/tokens';
-import { type CustomAvatar, PRESET_COUNT, customAvatarId, isPresetAvatarId, presetAvatarId } from '@shared/avatars';
+import { type CustomAvatar, customAvatarId } from '@shared/avatars';
 
 export interface CharacterPickerProps {
   value: OfficeCharacterName;
@@ -27,27 +28,28 @@ export interface CharacterPickerProps {
 export function CharacterPicker({ value, onPick, accent, scale = 2, avatars: avatarsProp }: CharacterPickerProps) {
   const { t } = useTranslation();
   const storeAvatars = useStore((s) => s.avatars);
-  const avatars = avatarsProp ?? storeAvatars;
-  const [presetsOpen, setPresetsOpen] = useState(() => isPresetAvatarId(value));
+  const avatars = (avatarsProp ?? storeAvatars).filter((avatar) => !LOGICA_AVATARS.some((builtIn) => builtIn.id === avatar.id));
 
   const tileProps = { accent, scale };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <Group title={t('avatars.picker.cast')}>
-        {OFFICE_CAST.map((c) => (
-          <Tile
-            key={c.name}
-            {...tileProps}
-            active={value === c.name}
-            character={c.name}
-            label={c.displayName}
-            title={c.blurb}
-            onClick={() => onPick(c.name, c.displayName)}
-          />
-        ))}
+      <Group title="Logica Team">
+        {LOGICA_AVATARS.map((avatar) => {
+          const id = customAvatarId(avatar.id);
+          return (
+            <Tile
+              key={id}
+              {...tileProps}
+              active={value === id}
+              character={id}
+              label={avatar.name}
+              title={avatar.name}
+              onClick={() => onPick(id, avatar.name)}
+            />
+          );
+        })}
       </Group>
-
       {avatars.length > 0 && <Group title={t('avatars.picker.yours')}>
         {avatars.map((a) => {
           const id = customAvatarId(a.id);
@@ -65,41 +67,11 @@ export function CharacterPicker({ value, onPick, accent, scale = 2, avatars: ava
         })}
       </Group>}
 
-      <Group
-        title={t('avatars.picker.presets')}
-        right={
-          <button type="button" onClick={() => setPresetsOpen((o) => !o)} style={linkBtn}>
-            {presetsOpen ? t('avatars.picker.hidePresets') : t('avatars.picker.showPresets', { count: PRESET_COUNT })}
-          </button>
-        }
-      >
-        {presetsOpen && Array.from({ length: PRESET_COUNT }, (_, n) => {
-          const id = presetAvatarId(n);
-          const label = t('avatars.picker.preset', { n: n + 1 });
-          return (
-            <Tile
-              key={id}
-              {...tileProps}
-              active={value === id}
-              character={id}
-              label={label}
-              title={label}
-              onClick={() => onPick(id)}
-            />
-          );
-        })}
-      </Group>
-
     </div>
   );
 }
 
 // ─── pieces ──────────────────────────────────────────────────────────────────
-
-const linkBtn: CSSProperties = {
-  background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-  fontFamily: 'var(--cth-font-ui)', fontSize: 11, color: 'var(--cth-ink-700)', textDecoration: 'underline'
-};
 
 function Group({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
   return (
@@ -126,7 +98,7 @@ interface TileProps {
 /** One selectable sprite. The markup and the tokens are the ones the two
  *  modals used for the cast, so the cast looks exactly as it did. */
 function Tile({ active, accent, scale, character, label, title, onClick }: TileProps) {
-  const boxW = Math.round(18 * scale) + 8, boxH = Math.round(28 * scale);
+  const boxW = Math.max(72, Math.round(18 * scale) + 8), boxH = Math.round(28 * scale);
   return (
     <button
       type="button"

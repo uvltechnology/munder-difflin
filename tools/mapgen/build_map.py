@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a Dunder Mifflin (The Office) styled office.tmj — iconic zones:
-Michael's corner office, conference room, the open bullpen with desk pods,
-accounting nook, the annex, reception, kitchen/break area, warehouse corner.
-
-Furniture is composed by copying multi-tile "stamps" out of the original
-hand-authored map (original-office.tmj) so every sprite is known-good, then
-re-placing them into a show-accurate layout. Walls/floor/collision are
-regenerated. Run:  python3 tools/mapgen/build_map.py
-"""
+"""Generate the Logica office map from reusable furniture tiles."""
 import json, os, copy
 
 HERE = os.path.dirname(__file__)
@@ -20,7 +12,7 @@ FLIP_V = 0x40000000
 GID_MASK = 0x1FFFFFFF
 CHAIR_GIDS = {289, 305}                      # walkable furniture (the seat)
 
-NEW_W, NEW_H = 34, 22
+NEW_W, NEW_H = 62, 30
 TS = 16
 
 # ── source map ────────────────────────────────────────────────────────────────
@@ -119,52 +111,38 @@ def place(stamp, gx, gy):
     return None
 
 # ══ ROOMS ════════════════════════════════════════════════════════════════════
-# Michael's office (top-left). Interior cols 1-6 rows 3-7.
-vwall(7, 3, 10, doors=(5,))
-hwall(8, 1, 7, doors=(5,))                       # south door into the floor
-michael = place(EXEC, 2, 4)                     # boss desk, faces room (down)
-place(PLANT2, 1, 3)
-place(WINDOW, 2, 1)
+# Logica cutaway: rear and perimeter walls, with low interior glass fronts.
+# Each wall occupies a single logical tile so its doorway and collisions agree.
+for left, right in [(3, 17), (24, 37), (44, 58)]:
+    vwall(left, 3, 8)
+    vwall(right, 3, 8)
+    middle = (left + right) // 2
+    for x in range(left + 1, right):
+        if abs(x - middle) > 1:
+            setw(walls, x, 8, TOP_CAP)
+place(CONF, 7, 4)
+place(KITCHEN, 48, 4)
 
-# Conference room (top-center). Interior cols 9-17 rows 3-7.
-vwall(8, 3, 10, doors=(5,))
-vwall(18, 3, 10, doors=(6,))
-hwall(8, 8, 18, doors=(13,))
-place(CONF, 10, 3)
-place(WINDOW, 10, 1); place(WINDOW, 14, 1)
+# Billiard and PlayStation have rear walls and open fronts.
+for left, right in [(3, 18), (43, 58)]:
+    for x in range(left, right + 1):
+        setw(walls, x, 11, TOP_CAP)
+    vwall(left, 12, 16)
+    vwall(right, 12, 16, doors=(14, 15, 16))
 
-# Annex (top-right). Interior cols 26-32 rows 3-8. Ryan / Kelly / Toby.
-# Door is on the SOUTH wall so the front-bay desks can't block its approach.
-vwall(25, 3, 11)
-hwall(9, 25, 32, doors=(26,))
-annex = [place(PC, 26, 3), place(PC, 29, 3)]     # desks up top, aisle below
-place(COOLER, 31, 1)
+# Manager has a glass return. The three other departments open onto the aisle.
+vwall(9, 19, 24, doors=(22, 23, 24))
+michael = place(EXEC, 3, 21)
+sales = [place(PC, x, 21) for x in (11, 16, 21)]
+marketing = [place(PC, x, y) for y in (19, 24) for x in (28, 36)]
+production = [place(PC, x, y) for y in (19, 24) for x in (45, 54)]
+place(EXEC, 35, 27)
 
-# ══ OPEN FLOOR FURNITURE ═════════════════════════════════════════════════════
-# Bullpen — a uniform grid of identical forward-facing desks. Each desk is 3
-# tiles wide with a 1-tile aisle between columns and a wide aisle between the
-# two rows, so every workstation is evenly spaced and reachable.
-GRID_COLS = [2, 6, 10, 14, 18, 22]   # seat x (desks span x-1..x+1, aisles between)
-GRID_ROWS = [13, 18]                 # seat y (monitor above, chair below)
-grid = []
-for sr in GRID_ROWS:
-    for sc in GRID_COLS:
-        grid.append(place(PC, sc - 1, sr - 2))
-
-# Back-office pair in the front bay (between conference and annex).
-bay = [place(PC, 19, 5), place(PC, 22, 5)]
-
-# Kitchen / break area (bottom-right, open against the wall).
-place(KITCHEN, 26, 17)
-
-# Warehouse corner decor (bottom-right).
-place(COPIER, 30, 11)
-place(BOXES, 31, 18)
-
-# Decor / breathing room in the open floor.
-place(COFFEE, 25, 13)      # coffee station by the kitchen walkway
-
-# ══ COLLISION ════════════════════════════════════════════════════════════════
+# Footprints for room furniture drawn by the scene.
+for x, y, width, height in [(27, 5, 2, 2), (32, 5, 2, 2), (8, 13, 6, 3), (48, 13, 6, 3)]:
+    for gy in range(y, y + height):
+        for gx in range(x, x + width):
+            setw(coll, gx, gy, 1)
 for y in range(NEW_H):
     for x in range(NEW_W):
         solid = False
@@ -177,7 +155,7 @@ for y in range(NEW_H):
         if solid:
             setw(coll, x, y, 1)
 # bottom entrance door (aligned with the central aisle at col 16)
-for x in (16,):
+for x in (29, 30, 31):
     setw(coll, x, NEW_H - 1, 0)
     setw(walls, x, NEW_H - 1, 0)
 # force seat tiles walkable
@@ -189,29 +167,12 @@ def pt(name, tile):
     return {'id': 0, 'name': name, 'type': '', 'x': tile[0] * TS, 'y': tile[1] * TS,
             'width': 0, 'height': 0, 'rotation': 0, 'visible': True, 'point': True}
 
-SEATS = {
-    'desk-ceo': michael,
-    # bullpen grid — front row then back row, left → right
-    'pc-1': grid[0], 'pc-2': grid[1], 'pc-3': grid[2],
-    'pc-4': grid[3], 'pc-5': grid[4], 'pc-6': grid[5],
-    'desk-team-lead': grid[6], 'desk-backend-engineer': grid[7],
-    'desk-product-manager': grid[8], 'desk-data-engineer': grid[9],
-    'desk-project-manager': grid[10], 'desk-market-researcher': grid[11],
-    # front-bay back office + annex
-    'desk-agent-organizer': bay[0], 'warroom-seat': bay[1],
-    'desk-chief-architect': annex[0], 'desk-ui-ux-expert': annex[1],
-}
+SEATS = {'desk-ceo': michael}
+SEATS.update({f'pc-{i}': tile for i, tile in enumerate(sales + marketing + production, 1)})
 spawn_objs = [pt(n, t) for n, t in SEATS.items()]
-spawn_objs.append(pt('entrance', (16, 20)))
+spawn_objs.append(pt('entrance', (30, 28)))
+zones = []
 
-zones = [
-    {'id': 0, 'name': 'boardroom', 'type': '', 'x': 9 * TS, 'y': 3 * TS,
-     'width': 9 * TS, 'height': 5 * TS, 'rotation': 0, 'visible': True},
-    {'id': 0, 'name': 'open-work-area', 'type': '', 'x': 24 * TS, 'y': 12 * TS,
-     'width': 8 * TS, 'height': 8 * TS, 'rotation': 0, 'visible': True},
-]
-
-# ── assemble & write ──────────────────────────────────────────────────────────
 def tilelayer(name, data, lid):
     return {'data': data, 'height': NEW_H, 'id': lid, 'name': name, 'opacity': 1,
             'type': 'tilelayer', 'visible': True, 'width': NEW_W, 'x': 0, 'y': 0}

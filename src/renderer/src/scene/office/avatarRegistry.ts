@@ -12,8 +12,10 @@
 
 import { type CustomAvatar, normalizeCustomAvatar } from '@shared/avatars';
 
-let list: readonly CustomAvatar[] = [];
-const byId = new Map<string, CustomAvatar>();
+import { LOGICA_AVATARS } from './logicaAvatars';
+
+let list: readonly CustomAvatar[] = LOGICA_AVATARS;
+const byId = new Map<string, CustomAvatar>(LOGICA_AVATARS.map((avatar) => [avatar.id, avatar]));
 let version = 0;
 const listeners = new Set<() => void>();
 
@@ -21,7 +23,7 @@ const listeners = new Set<() => void>();
  *  so a config written by a newer or a broken build cannot crash a picker.
  *  Returns what was kept. */
 export function setCustomAvatars(next: unknown): readonly CustomAvatar[] {
-  const clean: CustomAvatar[] = [];
+  const clean: CustomAvatar[] = [...LOGICA_AVATARS];
   if (Array.isArray(next)) {
     for (const raw of next) {
       const a = normalizeCustomAvatar(raw);

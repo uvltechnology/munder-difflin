@@ -1,3 +1,13 @@
+import art0 from '@/assets/logica-roster/feldt.png';
+import art1 from '@/assets/logica-roster/mileina.png';
+import art2 from '@/assets/logica-roster/tieria.png';
+import art3 from '@/assets/logica-roster/lichty.png';
+import art4 from '@/assets/logica-roster/wang-liu-mei.png';
+import art5 from '@/assets/logica-roster/aeolia.png';
+import art6 from '@/assets/logica-roster/ian.png';
+import art7 from '@/assets/logica-roster/graham.png';
+import art8 from '@/assets/logica-roster/marina.png';
+import logicaTeamArt from '@/assets/logica-team.png';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { OfficeCharacterName } from '@/scene/office/castRoster';
 /* Size only. The PAINTER is loaded dynamically below, so portraitArt (hundreds
@@ -6,6 +16,24 @@ import type { OfficeCharacterName } from '@/scene/office/castRoster';
 import { PORTRAIT_W, PORTRAIT_H } from '@/scene/office/castRoster';
 import { useSeason } from '@/design/season';
 import { avatarsVersion, subscribeAvatars } from '@/scene/office/avatarRegistry';
+
+const LOGICA_ROSTER_ART: Readonly<Record<string, string>> = {
+  'custom:logica-feldt': art0,
+  'custom:logica-mileina': art1,
+  'custom:logica-tieria': art2,
+  'custom:logica-lichty': art3,
+  'custom:logica-wang-liu-mei': art4,
+  'custom:logica-aeolia': art5,
+  'custom:logica-ian': art6,
+  'custom:logica-graham': art7,
+  'custom:logica-marina': art8,
+};
+
+const LOGICA_ART_CENTER: Readonly<Record<string, number>> = {
+  'custom:logica-office-manager': 0.238,
+  'custom:logica-sales-assistant': 0.497,
+  'custom:logica-production-coordinator': 0.76
+};
 
 const FRAME_W = PORTRAIT_W;
 const FRAME_H = PORTRAIT_H;
@@ -84,6 +112,29 @@ export function SpritePortrait({
   // asked for, which reads clearer at that size than dropped pixel rows.
   const cssW = subNative ? Math.round(size * (FRAME_W / FRAME_H)) : w;
   const cssH = subNative ? size : h;
+
+  const rosterPortrait = LOGICA_ROSTER_ART[character];
+  if (rosterPortrait) {
+    return <img src={rosterPortrait} alt="" draggable={false}
+      style={{ width: cssW, height: cssH, objectFit: 'contain', flexShrink: 0 }} />;
+  }
+
+  const artworkCenter = LOGICA_ART_CENTER[character];
+  if (artworkCenter !== undefined) {
+    const sheetWidth = cssH * 3;
+    return (
+      <span role="img" aria-label="Logica worker avatar" style={{
+        display: 'inline-block',
+        width: cssW,
+        height: cssH,
+        flexShrink: 0,
+        backgroundImage: `url("${logicaTeamArt}")`,
+        backgroundSize: `${sheetWidth}px ${cssH}px`,
+        backgroundPosition: `${cssW / 2 - artworkCenter * sheetWidth}px 0`,
+        backgroundRepeat: 'no-repeat'
+      }} />
+    );
+  }
 
   return (
     <canvas
