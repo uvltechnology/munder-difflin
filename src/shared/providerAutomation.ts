@@ -753,12 +753,16 @@ export function submitStillPending(screen: readonly string[], text: string): boo
  * the last 24 characters. `end`: only when the box ENDS with it, so nothing
  * was typed after ours. A collapsed paste (Claude's "[Pasted text #1 +12
  * lines]", Codex's "[Pasted Content 1234 chars]", OpenCode's "[Pasted ~12
- * lines]") counts as the message.
+ * lines]", Gemini's "[Pasted Text: 48 lines #2]") counts as the message.
  */
 export function boxHoldsTail(raw: string, text: string, at: 'in' | 'end'): boolean {
   const box = raw.replace(INPUT_CHROME, '');
   if (!box) return false;
   // "#" and the spaces are chrome, already gone.
+  // Gemini 0.72 collapses large pastes with a colon, a line/character count,
+  // and an optional duplicate suffix. Without it a pending paste looks absent,
+  // so the tracked send skips every retry and blocks later work as unconfirmed.
+  if (at === 'in' ? /\[PastedText:\d+(?:lines|chars)\d*\]/i.test(box) : /\[PastedText:\d+(?:lines|chars)\d*\]$/i.test(box)) return true;
   if (at === 'in' ? /\[Pasted(?:text|Content|~)\d+/i.test(box) : /\[Pasted(?:text\d+\+\d+lines?|Content\d+chars|~\d+lines?)\]$/i.test(box)) return true;
   const needle = text.replace(INPUT_CHROME, '');
   if (!needle) return false;

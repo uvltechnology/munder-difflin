@@ -1,0 +1,27 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-06-direct-social-connections.md
+
+Ruling: Execute in the existing logica/virtual-office checkout as the approved plan requires; snapshot touched dirty files instead of creating a checkout that omits them. No commits.
+Ruling: GSD quick supplies primary tracking; the existing plan replaces redundant planning and implementation-agent dispatch. Execution remains inline.
+Pre-flight: 1→2→3 share provider, account identity, main-only credentials and redacted views; 4→5→6 share immutable revision, atomic claims and per-destination receipts; 3→4 share trusted owner IPC. Use one connection service and one durable job store, never worker-authored approvals.
+Ruling: Meta requires a registered HTTPS callback receiver. Without an approved callback service/configuration it must remain Setup required; do not deploy one or invent desktop callback support. Google desktop login is implemented with PKCE and an ephemeral 127.0.0.1 listener. TikTok remains blocked under its eligible-client/private-utility restrictions.
+
+Task 1: service and sealed adapter implemented; seven behavior tests RED→GREEN; node typecheck passed.
+Task 2: OAuth transactions and official identity transports implemented; 18 combined connection/OAuth tests passed; node typecheck passed. Live owner authorization remains external and was not started.
+Task 3: trusted IPC and Settings UI implemented; four IPC tests RED→GREEN. Typecheck found the wrong hive getter; source confirms root(), corrected before proceeding.
+Baseline full suite: 1042 tests, 931 pass, 100 fail, 11 skip. baseline-tests.log retains exact failure names for final comparison.
+Ruling: YouTube token scopes cannot prove project public-upload eligibility. The runtime identity adapter reports Limited until that provider prerequisite is independently established; it must never claim public readiness from a successful desktop login.
+
+Superseding provider ruling: current official YouTube revision history dated November 2, 2026 and quota audit guide explicitly removed the unverified-project private-only restriction. Removed that obsolete blocker. Identity plus force-ssl scope enables readiness; final publication still requires actual privacy/status/identity receipts. force-ssl is necessary for videos.update; upload-only is insufficient.
+Task 3: node and web typechecks passed after correcting the hive getter; no live app restart or account action performed.
+Task 4: six durable approval/store behavior tests passed including source-byte changes, exact revision fields, invalid paths/schedules, concurrent claims and HMAC corruption; node typecheck passed.
+Task 5: guarded dispatcher tests RED→GREEN; provider transport tests exercise private-first YouTube upload, official upload Location checks, saved-session resume and unsupported Meta options before writes. Broader boundary tests and broker integration are ongoing.
+
+Task 5: complete for the implemented source paths. Actual loopback broker capability identity, sealed account-bound storage, timeout/missing receipts, partial success and cancellation races are covered. No live provider writes.
+Task 6: complete for source and deterministic native exercise. Existing Triggers owns one-shot timers; four initial cards, setup denial, old-preload compatibility, failed-test readiness, exact approval, overdue, owner-confirmed continuation and cancellation were exercised in an isolated Electron harness. Existing office app was not restarted.
+Ruling: New scheduled starts have a 90-second window. Existing attempts have a fifteen-minute continuation window; after offline/sleep, the owner must explicitly authorize the same saved attempts/revision. That action cannot authorize a new create and preserves upload/session IDs.
+Ruling: Synchronous mutation serialization relies on the existing Electron requestSingleInstanceLock profile owner. Persistent wx markers were removed because a process kill otherwise stranded recovery; atomic fsync/rename and HMAC checks remain. No second writer may use the same profile.
+Final review: three independent source-excerpt reviewers, peer cross-review and finalization. Reviewer tools were unavailable (including explorer fallback); exact source was supplied and parent executed reproductions. Seven retained findings fixed in one RED→GREEN pass; one source-summary false positive rejected. Artifacts: .workspace/direct-social/ultra-review/.
+Final additions: concurrent identity tests cannot let an old success overwrite a newer failure; native failure tests cannot retain stale readiness; an old preload displays a safe unavailable message rather than crashing Reports.
+Task 7: final verification underway. Current final social suite:62/62; full suite1104/993pass/100samebaselinefail/11skip, zero new failure names. Native-result.json records actual deterministic transitions. Live account identities/publication remain unverified external gates. No commit, push, deployment or existing-app restart.
+
+Task 7: source verification complete at 2026-12-06T04:25:15.131Z.62 social checks and119 focused combined checks pass; final node/web typechecks/build exit0. Full suite1104 tests:993pass,100samebaselinefail,11skip; no new failures. Task-delta whitespace check clean. Native deterministic checks pass. Provider setup/login, real identities, activation and a legitimate separately approved live package remain pending external gates. No commit/push/deploy/restart/live post.

@@ -37,6 +37,7 @@ import {
   authTypeNeedsSecret
 } from '../shared/integrations';
 import { integrationList, type WebhookListInput } from '../shared/integrationList';
+import { socialDestinations } from '../shared/socialDiscovery';
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB request-body cap
 const UPSTREAM_TIMEOUT_MS = 30_000;
@@ -92,6 +93,11 @@ export interface IntegrationBrokerDeps {
    * an agent's or a credential. Absent: the route is 404.
    */
   limits?: () => Promise<unknown>;
+  /** Shared browser MCP facade; worker identity is resolved only from its capability. */
+  browser?: (workerId: string, body: unknown) => Promise<{ status: number; body: unknown }>;
+  /** Credential-free social MCP discovery for all authenticated staff. No browser actions or grants. */
+  socialStatus?: () => object;
+  marketing?: (workerId:string,action:string,body:unknown)=>Promise<unknown>;
   /**
    * 0.5.8 (hire-defaults-058): the engines and their models, which are
    * installed and signed in here, for `md-models` (core/engineModels.ts).
@@ -259,6 +265,29 @@ export class IntegrationBroker {
     if (!cap) return IntegrationBroker.sendError(res, 401, 'unauthorized', 'missing or invalid capability token');
 
     const rawUrl = req.url ?? '';
+    const marketing=/^\/marketing\/(status|list|get|draft|execute|reconcile)$/.exec(rawUrl);
+    if(marketing){
+      if(!this.deps.marketing)return IntegrationBroker.sendError(res,404,'not_found','Marketing server tool unavailable');
+      if(req.method!==(['status','list'].includes(marketing[1])?'GET':'POST'))return IntegrationBroker.sendError(res,405,'method_not_allowed','Use the documented Marketing command');
+      void (async()=>{try{const body=req.method==='POST'?JSON.parse((await readBodyCapped(req,256*1024)).toString('utf8')):{};const result=await this.deps.marketing!(cap.workerId,marketing[1],body);res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(result));}catch(e){IntegrationBroker.sendError(res,400,'marketing_unavailable',e instanceof Error?e.message:'Marketing request failed');}})();return;
+    }
+    if (/^\/social\/status\/?(?:\?[^#]*)?$/.test(rawUrl)) {
+      if (req.method !== 'GET') return IntegrationBroker.sendError(res, 405, 'method_not_allowed', 'GET /social/status is read only');
+      if (!this.deps.socialStatus) return IntegrationBroker.sendError(res, 404, 'not_found', 'social directory unavailable');
+      try {
+        const params = new URL(rawUrl, 'http://127.0.0.1').searchParams;
+        const values = params.getAll('destination');
+        const selection = socialDestinations(values.length === 1 ? values[0] : undefined);
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ ...this.deps.socialStatus(), selection }));
+      } catch { IntegrationBroker.sendError(res, 500, 'internal', 'social directory could not be read'); }
+      return;
+    }
+    if (rawUrl === '/browser/mcp') {
+      if (!this.deps.browser) return IntegrationBroker.sendError(res, 404, 'not_found', 'browser unavailable');
+      if (req.method !== 'POST') return IntegrationBroker.sendError(res, 405, 'method_not_allowed', 'POST browser MCP');
+      void this.browserRequest(req, res, cap.workerId); return;
+    }
     // 2a') 0.5.6: the keys and secrets routes. Who is asking is the token.
     const secretsRoute = /^\/secrets(?:\/(read))?\/?(?:\?[^#]*)?$/.exec(rawUrl);
     if (secretsRoute) {
@@ -306,7 +335,10 @@ export class IntegrationBroker {
       try { webhooks = this.deps.webhooks?.() ?? []; } catch { webhooks = []; }
       const integrations = integrationList([...cap.allowedIds].map((id) => this.deps.getRecord(id)), webhooks);
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ integrations }));
+      // Keep the legacy array compatible; absence of API keys says nothing about browser MCP.
+      let socialMcp: object | undefined;
+      try { socialMcp = this.deps.socialStatus?.(); } catch { /* directory unavailable, not absent */ }
+      res.end(JSON.stringify({ integrations, ...(socialMcp ? { socialMcp } : { socialMcp: { state: 'unavailable', discovery: '/social/status' } }) }));
       return;
     }
 
@@ -382,6 +414,17 @@ export class IntegrationBroker {
     } catch {
       IntegrationBroker.sendError(res, 500, 'secrets_failed', 'the key could not be read');
     }
+  }
+
+  private async browserRequest(req: IncomingMessage, res: ServerResponse, workerId: string): Promise<void> {
+    let body: unknown;
+    try { body = JSON.parse((await readBodyCapped(req, 1024 * 1024)).toString('utf8')); }
+    catch { return IntegrationBroker.sendError(res, 400, 'bad_request', 'invalid browser request'); }
+    try {
+      const answer = await this.deps.browser!(workerId, body);
+      if (res.destroyed || res.writableEnded) return;
+      res.writeHead(answer.status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(answer.body));
+    } catch { IntegrationBroker.sendError(res, 503, 'browser_unavailable', 'browser connection unavailable'); }
   }
 
   private async forward(

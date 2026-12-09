@@ -26,6 +26,8 @@ interface AgentHooks {
   lastAt: Map<string, number>;
   /** Last time a TURN_EVENTS event arrived. */
   turnAt: number;
+  /** The open model turn's latest evidence; no lease can turn silence into completion. */
+  modelTurnAt: number;
   /** The most recent UserPromptSubmit tails, newest last. */
   prompts: Array<{ at: number; tail: string }>;
   /** When a prompt that asks the person opened (a permission, a question), or 0 once it closed. */
@@ -68,9 +70,11 @@ export class HookProofRecord {
     if (!agentId) return;
     const at = this.now();
     let a = this.byAgent.get(agentId);
-    if (!a) { a = { lastAt: new Map(), turnAt: 0, prompts: [], askOpenAt: 0 }; this.byAgent.set(agentId, a); }
+    if (!a) { a = { lastAt: new Map(), turnAt: 0, modelTurnAt: 0, prompts: [], askOpenAt: 0 }; this.byAgent.set(agentId, a); }
     a.lastAt.set(event, at);
     if (TURN_EVENTS.has(event)) a.turnAt = at;
+    if (event === 'UserPromptSubmit' || event === 'PreToolUse' || event === 'PostToolUse' || event === 'PostToolUseFailure') a.modelTurnAt = at;
+    else if (event === 'Stop' || event === 'StopFailure' || event === 'SessionStart') a.modelTurnAt = 0;
     if (event === 'Notification' && asksPerson(typeof extra?.message === 'string' ? extra.message : undefined)) a.askOpenAt = at;
     else if (event === 'PreToolUse' && extra?.tool === 'AskUserQuestion') a.askOpenAt = at;
     else if (ASK_CLOSED.has(event)) a.askOpenAt = 0;
@@ -86,6 +90,19 @@ export class HookProofRecord {
   activitySeen(agentId: string | undefined, sinceMs: number): boolean {
     const a = agentId ? this.byAgent.get(agentId) : undefined;
     return !!a && a.turnAt > 0 && a.turnAt >= sinceMs;
+  }
+
+  /** Gemini's normalized BeforeAgent/tool hooks open a turn; only its actual
+   * end, failure or new session closes it. Ignore evidence from an older PTY. */
+  modelTurnOpen(agentId: string | undefined, sinceMs: number): boolean {
+    const at = agentId ? this.byAgent.get(agentId)?.modelTurnAt ?? 0 : 0;
+    return at > 0 && at >= sinceMs;
+  }
+
+  /** The PTY ended: retain prompt receipts, but never carry an open turn into its replacement. */
+  clearModelTurn(agentId: string): void {
+    const a = this.byAgent.get(agentId);
+    if (a) a.modelTurnAt = 0;
   }
 
   /** One of `events` at or after `sinceMs`. */

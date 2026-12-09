@@ -3,6 +3,8 @@ import { CharacterSprite, type Direction, type AnimState } from './CharacterSpri
 import { advanceAlongPath, findPath } from './pathfinding';
 import type { TiledMapRenderer } from './TiledMapRenderer';
 import { ThoughtBubble } from './ThoughtBubble';
+import { FLOOR_FONT, floorTextResolution, loadFloorFont } from './floorText';
+import type { RoomSpot } from './officeActivities';
 import { colors } from '@/design/tokens';
 
 // Adapted from shahar061/the-office (office/characters/Character.ts).
@@ -40,7 +42,7 @@ const SPEED = 48; // pixels/sec (tileSize=16)
 // monitor and the torso rests on the chair. Down-facing agents (desk in front)
 // are pushed into the desk instead.
 const SIT_OFFSET = 5;
-const SIT_OFFSET_DOWN = 12;
+const SIT_OFFSET_DOWN = 4;  // desk to the south (the CEO and the Office Manager): sit high enough that the torso clears the desk top
 const SIT_OFFSET_UP = 5;   // up-facing: drop the body down onto the chair
 const SIT_OFFSET_SIDE = 4; // left/right: a smaller drop plus the sideways tuck
 // Pixels cropped off the bottom of the 32px sprite while seated. Up/side seats
@@ -56,16 +58,16 @@ const SEAT_BACK_CROP = 2;
 const IDLE_LINGER_SECONDS = 30;
 const DESK_REST_SECONDS = 30;
 
-// Nameplate. Small and thinly outlined on purpose: a dozen of these on screen
-// at once should read as labels under the sprites, not compete with the action
-// bubbles above their heads.
-const NAME_TAG_FONT_SIZE = 6;
-const NAME_TAG_STROKE_WIDTH = 1;
+// Nameplate, in SCREEN px: the tag is counter-scaled by 1/zoom (setBubbleZoom), so it
+// reads the same at any camera zoom. It was a 6px label here, which is not legible;
+// 11px on a plate is, and still sits under the sprite instead of competing with the
+// thought clouds above the heads.
+const NAME_TAG_FONT_SIZE = 11;
 const NAME_TAG_OFFSET_Y = -4;
-const NAME_TAG_PAD_X = 2;
-const NAME_TAG_PAD_Y = 1;
-const NAME_TAG_RADIUS = 2;
-const NAME_TAG_PLATE_ALPHA = 0.82;
+const NAME_TAG_PAD_X = 6;
+const NAME_TAG_PAD_Y = 2;
+const NAME_TAG_RADIUS = 6;
+const NAME_TAG_PLATE_ALPHA = 0.9;
 /** Nameplates sort ABOVE every avatar (whose zIndex is its world y, bounded by
  *  the map height in px) and below the thought bubbles at 100000. Riding the
  *  sprite container instead would have been cheaper, but it put a name at the
@@ -93,6 +95,9 @@ interface CharacterOptions {
   onClick?: (agentId: string) => void;
   /** The part of the map that is shown (inside the edge); the thought cloud stays in it. The whole map when absent. */
   bubbleArea?: Readonly<{ x: number; y: number; w: number; h: number }>;
+  /** A layer drawn over the room plates, in the map's own coordinates (sortableChildren): the name tag and thought
+   *  cloud go here so a plate can never cover them. Defaults to the layer passed to show(). */
+  labelLayer?: Container;
 }
 
 export class Character {
@@ -109,6 +114,7 @@ export class Character {
   private pendingWork: CharacterAnimation | null = null;
   private pendingSit = false;
   private sitting = false;
+  private roomSpot?: RoomSpot;
   private wandering = false;
   private idleTimer = 0;
   private idleWanderDelay = 1 + Math.random() * 3;
@@ -130,6 +136,7 @@ export class Character {
    *  fades independently. World-positioned rather than parented to the sprite
    *  so it can sort above every avatar (see NAME_TAG_Z); `plate` is the opaque
    *  backing that keeps it readable over whatever it lands on. */
+  private labelLayer: Container | undefined;
   private nameTag: Container;
   private nameTagText: Text;
   private nameTagPlate: Graphics;
@@ -168,6 +175,7 @@ export class Character {
     this.deskTile = options.seatTile;
     this.seatDirection = options.seatDirection ?? 'down';
     this.onClick = options.onClick;
+    this.labelLayer = options.labelLayer;
 
     // Appear at the spawn tile (the door) and walk in from there.
     const start = options.spawnTile ?? this.deskTile;
@@ -188,22 +196,21 @@ export class Character {
 
     // Nameplate: world-positioned just BELOW the feet, never above, so it can
     // never collide with the thought bubble, which only ever floats upward
-    // from the head. `fontFamily: 'monospace'` is the generic on purpose —
-    // every other in-world Pixi label (ThoughtBubble, ToolBubble) uses it, and
-    // a nameplate in a different face from the bubble right above it reads as
-    // a bug. Deliberately not `type.mono`; move all three together or none.
+    // from the head. Same face as the ThoughtBubble right above it (floorText.ts:
+    // the UI font), so the two never read as different systems.
+    loadFloorFont();
     this.nameTag = new Container();
     this.nameTag.zIndex = NAME_TAG_Z;
     this.nameTag.eventMode = 'none';
     this.nameTagPlate = new Graphics();
     this.nameTagText = new Text({
       text: options.displayName,
+      resolution: floorTextResolution(),
       style: {
         fontSize: NAME_TAG_FONT_SIZE,
-        fontWeight: 'bold',
+        fontWeight: '700',
         fill: colors.cream[50],
-        stroke: { color: colors.ink[900], width: NAME_TAG_STROKE_WIDTH, join: 'round' },
-        fontFamily: 'monospace',
+        fontFamily: FLOOR_FONT,
         align: 'center'
       }
     });
@@ -237,13 +244,16 @@ export class Character {
     this.sprite.replaceFrames(frames);
   }
 
-  getPixelPosition(): { x: number; y: number } { return { x: this.px, y: this.py }; }
+  getPixelPosition(): { x: number; y: number } {
+    return { x: this.px + (this.roomSpot?.offset?.x ?? 0), y: this.py + (this.roomSpot?.offset?.y ?? 0) };
+  }
 
   getTilePosition(): { x: number; y: number } {
     return this.mapRenderer.pixelToTile(this.px, this.py - 1);
   }
 
   moveTo(tile: { x: number; y: number }): void {
+    this.clearRoomPose();
     const path = findPath(this.mapRenderer, this.getTilePosition(), tile);
     if (path && path.length > 0) {
       this.sitting = false; // stand up before walking (clears the sit offset)
@@ -299,6 +309,7 @@ export class Character {
   /** Snap into a seated pose facing `dir` at the current tile. Shared by the
    *  home desk (applySit) and any café seat (sitInPlace). */
   private applySitPose(dir: Direction): void {
+    this.clearRoomPose();
     this.state = 'idle';
     this.pendingWork = null;
     this.pendingSit = false;
@@ -346,6 +357,7 @@ export class Character {
   }
 
   setIdle(): void {
+    this.clearRoomPose();
     this.idleLoop = false;
     this.state = 'idle';
     this.pendingWork = null;
@@ -357,6 +369,33 @@ export class Character {
     this.sprite.setSeatedCrop(0);
     this.sprite.setAnimation('idle', this.direction);
     this.sprite.setPosition(this.px, this.py);
+  }
+
+  private clearRoomPose(): void {
+    if (!this.roomSpot) return;
+    this.roomSpot = undefined;
+    this.sprite.setSleepingPose(false);
+    this.sprite.setPosition(this.px, this.py);
+  }
+
+  /** A real arrival starts the room pose; directed work clears it before walking. */
+  performRoomActivity(spot: RoomSpot): void {
+    this.setIdle();
+    this.cheerT = this.waterT = this.smokeT = -1;
+    this.onWaterDone = this.onSmokeDone = null;
+    if (spot.kind === 'playstation' || spot.kind === 'boardgames') this.sitInPlace(spot.facing);
+    else this.faceDirection(spot.facing);
+    this.roomSpot = spot;
+    if (spot.kind === 'sleeping') this.sprite.setSleepingPose(true);
+    if (spot.kind === 'boardgames') {
+      // These chairs flank the board. The desk's forward slide would put both
+      // bodies under the tabletop and separate them from their name/status.
+      const anchor = this.getPixelPosition();
+      this.sprite.setPosition(anchor.x, anchor.y);
+      this.sprite.setSeatedCrop(SEAT_LEG_CROP);
+    } else {
+      this.sprite.setPosition(this.sprite.container.x + (spot.offset?.x ?? 0), this.sprite.container.y + (spot.offset?.y ?? 0));
+    }
   }
 
   /** Roam the office between tasks. Picks random walkable tiles and strolls
@@ -410,8 +449,8 @@ export class Character {
 
   /** Show what the agent is doing right now in the thought cloud above its head.
    *  Empty text renders an animated "…" (thinking); `tool` adds a small glyph. */
-  showThought(text: string, tool?: string): void {
-    this.thoughtBubble.show(text, tool);
+  showThought(text: string, tool?: string, hideAfter?: number): void {
+    this.thoughtBubble.show(text, tool, hideAfter);
   }
 
   /** Fade the thought cloud out after a short linger — the agent went quiet. */
@@ -422,7 +461,8 @@ export class Character {
   /** The thought cloud's current base screen rect (no lift), or null if hidden.
    *  The scene uses this to detect and resolve overlapping bubbles. */
   getThoughtLayout(): { x: number; y: number; w: number; h: number } | null {
-    return this.thoughtBubble.getLayout(this.px, this.py);
+    const visual = this.getPixelPosition();
+    return this.thoughtBubble.getLayout(visual.x, visual.y);
   }
 
   /** Shift this avatar's thought cloud up by `px` so it clears a nearby one. */
@@ -434,6 +474,9 @@ export class Character {
    *  its on-screen text size when the window (and thus the world) shrinks. */
   setBubbleZoom(z: number): void {
     this.thoughtBubble.setZoom(z);
+    // The nameplate is screen-space too: cancel the camera zoom (same clamp as the cloud).
+    const k = 1 / Math.min(Math.max(z, 0.25), 8);
+    if (this.nameTag.scale.x !== k) this.nameTag.scale.set(k);
   }
 
   /** Update the nameplate text (a rename mid-session, e.g. god's name). No-op
@@ -592,9 +635,10 @@ export class Character {
     parent.addChild(this.sprite.container);
     this.sprite.container.addChild(this.overlay);
     this.sprite.container.addChild(this.fx);
-    parent.addChild(this.nameTag);
+    const labels = this.labelLayer ?? parent;
+    labels.addChild(this.nameTag);
     parent.addChild(this.deskCup);
-    parent.addChild(this.thoughtBubble.container);
+    labels.addChild(this.thoughtBubble.container);
     this.enableClick();
     this.fadeDirection = 'in';
     this.fadeDuration = 0.5;
@@ -656,14 +700,15 @@ export class Character {
     else if (this.wandering && !heldByFx) this.updateWander(dt);
     if (this.idleLoop && !heldByFx) this.updateIdleLoop(dt);
 
-    this.sprite.container.zIndex = this.py;
-    this.thoughtBubble.setPosition(this.px, this.py);
+    const visual = this.getPixelPosition();
+    this.sprite.container.zIndex = this.roomSpot?.depth ?? visual.y;
+    this.thoughtBubble.setPosition(visual.x, visual.y);
     // Follow the avatar by hand — the price of sorting above every sprite
     // rather than riding one. zIndex keeps tags y-sorted among THEMSELVES, so
     // the nearer agent's name wins the overlap instead of the two interleaving.
-    this.nameTag.x = Math.round(this.px);
-    this.nameTag.y = Math.round(this.py + NAME_TAG_OFFSET_Y);
-    this.nameTag.zIndex = NAME_TAG_Z + this.py;
+    this.nameTag.x = Math.round(visual.x);
+    this.nameTag.y = Math.round(visual.y + NAME_TAG_OFFSET_Y);
+    this.nameTag.zIndex = NAME_TAG_Z + visual.y;
     this.nameTag.alpha = this.sprite.container.alpha;
 
     // work glow
@@ -736,13 +781,38 @@ export class Character {
     }
 
     // ── Sprite-riding effects ────────────────────────────────────────────────
-    const active = this.cheerT >= 0 || this.waterT >= 0 || this.smokeT >= 0 || this.carryingCup;
+    const active = this.cheerT >= 0 || this.waterT >= 0 || this.smokeT >= 0 || this.carryingCup || !!this.roomSpot;
     if (!active) {
       if (this.fxDirty) { this.fx.clear(); this.fxDirty = false; }
       return;
     }
     this.fx.clear();
     this.fxDirty = true;
+
+    if (this.roomSpot?.kind === 'sleeping') {
+      // Drifting pixel Zs above the sleeping body, without rotating the labels.
+      for (let i = 0; i < 2; i++) {
+        const rise = (this.steamT * 0.35 + i * 0.5) % 1;
+        const x = 9 + i * 6, y = -17 - Math.round(rise * 10);
+        this.fx.rect(x, y, 4, 1).rect(x + 2, y + 1, 1, 1).rect(x + 1, y + 2, 1, 1).rect(x, y + 3, 4, 1)
+          .fill({ color: 0xd8c8ff, alpha: 1 - rise * 0.65 });
+      }
+    } else if (this.roomSpot?.kind === 'playstation') {
+      const y = -11 + Math.sin(this.steamT * 5) * 0.4;
+      this.fx.roundRect(-5, y, 10, 4, 1).fill(0x27213d);
+      this.fx.rect(-3, y + 1, 3, 1).rect(-2, y, 1, 3).fill(0xb7a3d7);
+      this.fx.rect(2, y + 1, 1, 1).fill(Math.sin(this.steamT * 7) > 0 ? 0xe992bf : 0x7ac7c2);
+    } else if (this.roomSpot?.kind === 'billiards') {
+      const h = this.handOffset(), stroke = Math.sin(this.steamT * 2.5) * 2;
+      const dx = this.direction === 'left' ? -1 : this.direction === 'right' ? 1 : 0;
+      this.fx.moveTo(h.x - dx * (10 + stroke), h.y + 2)
+        .lineTo(h.x + dx * 10, h.y - (dx ? 1 : 15 + stroke)).stroke({ color: 0xdab67a, width: 1.2 });
+    } else if (this.roomSpot?.kind === 'pantry' && !this.carryingCup) {
+      const h = this.handOffset();
+      this.drawCup(this.fx, h.x, h.y + Math.sin(this.steamT * 1.5));
+      const rise = (this.steamT * 0.7) % 1;
+      this.fx.rect(h.x + 2, h.y - 5 - rise * 5, 1, 1).fill({ color: 0xffffff, alpha: 1 - rise });
+    }
 
     // Cheer: happy hops + a confetti burst, ~1.6s, then back to whatever the
     // avatar was doing (movement is held meanwhile — see update()).

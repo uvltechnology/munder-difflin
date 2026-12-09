@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const loadTs = require('./load-ts.cjs');
 
-const { resolveCommand, windowsFallbackCandidates } = loadTs('src/main/shellEnv.ts');
+const { resolveCommand, resolveCommands, windowsFallbackCandidates } = loadTs('src/main/shellEnv.ts');
 const { PtyManager } = loadTs('src/main/pty.ts');
 
 const WINDOWS_ENV = {
@@ -52,10 +52,67 @@ test('fallbacks do not map agy to the unverified antigravity.cmd launcher', () =
   );
 });
 
-test('Codex, OpenCode, and Claude retain the existing generic fallback order', () => {
-  for (const command of ['codex', 'opencode', 'claude']) {
+test('Codex and OpenCode retain the existing generic fallback order', () => {
+  for (const command of ['codex', 'opencode']) {
     assert.deepEqual(windowsFallbackCandidates(command, WINDOWS_ENV), genericCandidates(command));
   }
+});
+
+test('Codex official VS Code native install resolves without PATH and chooses the newest verified extension', { skip: process.platform !== 'win32' }, async t => {
+  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'codex-discovery-'));
+  const previous=Object.fromEntries(['USERPROFILE','PATH'].map(k=>[k,process.env[k]]));
+  t.after(()=>{for(const [k,v] of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v;fs.rmSync(profile,{recursive:true,force:true});});
+  const install=(version,publisher='openai')=>{const folder=path.join(profile,'.vscode/extensions/openai.chatgpt-'+version);fs.mkdirSync(path.join(folder,'bin/windows-x86_64'),{recursive:true});fs.writeFileSync(path.join(folder,'package.json'),JSON.stringify({name:'chatgpt',publisher,version}));const exe=path.join(folder,'bin/windows-x86_64/codex.exe');fs.writeFileSync(exe,'');return exe;};
+  install('1.9.0');const expected=install('1.10.0');install('99.0.0','unknown');process.env.USERPROFILE=profile;process.env.PATH=path.join(process.env.SystemRoot??'C:\\Windows','System32');
+  assert.equal(resolveCommand('codex'),expected);assert.equal((await resolveCommands(['codex'])).get('codex'),expected);assert.equal(new PtyManager().commandPath('codex'),expected);
+});
+
+test('Claude finds its native installer directory after the existing fallbacks', () => {
+  for (const command of ['claude', 'CLAUDE', 'claude.exe', 'CLAUDE.EXE']) {
+    assert.deepEqual(windowsFallbackCandidates(command, WINDOWS_ENV), [
+      ...genericCandidates(command),
+      'C:\\Users\\Tester\\.local\\bin\\claude.exe'
+    ]);
+  }
+});
+
+test('Claude native fallback requires an absolute user profile', () => {
+  for (const userProfile of [undefined, '', 'relative-profile', '\\Users\\Tester', '/c/Users/Tester']) {
+    const env = { ...WINDOWS_ENV, USERPROFILE: userProfile };
+    assert.deepEqual(windowsFallbackCandidates('claude', env), genericCandidates('claude', env));
+  }
+});
+
+test('Claude native fallback keeps spaces and Unicode in the user profile', () => {
+  for (const userProfile of ['C:\\Users\\Test User', 'C:\\Users\\使用者', '\\\\server\\share\\Profile']) {
+    assert.equal(
+      windowsFallbackCandidates('claude', { ...WINDOWS_ENV, USERPROFILE: userProfile }).at(-1),
+      path.win32.join(userProfile, '.local', 'bin', 'claude.exe')
+    );
+  }
+});
+
+test('Claude native install resolves for detection and PTY launch without PATH', { skip: process.platform !== 'win32' }, async (t) => {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'munder-claude-native-'));
+  const executable = path.join(profile, '.local', 'bin', 'claude.exe');
+  const previous = Object.fromEntries(['USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATH'].map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    fs.rmSync(profile, { recursive: true, force: true });
+  });
+  fs.mkdirSync(path.dirname(executable), { recursive: true });
+  fs.writeFileSync(executable, '');
+  process.env.USERPROFILE = profile;
+  process.env.APPDATA = path.join(profile, 'AppData', 'Roaming');
+  process.env.LOCALAPPDATA = path.join(profile, 'AppData', 'Local');
+  process.env.PATH = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32');
+
+  assert.equal(resolveCommand('claude'), executable);
+  assert.equal((await resolveCommands(['claude'])).get('claude'), executable);
+  assert.equal(new PtyManager().commandPath('claude'), executable);
 });
 
 test('missing or invalid LOCALAPPDATA does not add an Antigravity candidate', () => {

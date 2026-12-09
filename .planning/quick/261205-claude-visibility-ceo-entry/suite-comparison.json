@@ -1,0 +1,14 @@
+{
+  "baseline": "../261205-scw-apply-approved-four-view-ceo-isometric-a/full-suite.log",
+  "baselineTitles": 100,
+  "currentTitles": 100,
+  "summary": [
+    "ℹ tests 985",
+    "ℹ pass 874",
+    "ℹ fail 100",
+    "ℹ skipped 11"
+  ],
+  "newFailures": [],
+  "resolvedFailures": [],
+  "sameFailureTitles": true
+}

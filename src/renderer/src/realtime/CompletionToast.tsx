@@ -104,7 +104,7 @@ export function CompletionToast(): JSX.Element | null {
           style={{
             pointerEvents: 'auto',
             background: 'var(--cth-paper-100)',
-            boxShadow: 'inset 0 0 0 1.5px var(--cth-ink-500), 4px 4px 0 0 var(--cth-ink-900)',
+            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300), var(--cth-shadow-lg)',
             padding: 12,
             display: 'flex',
             flexDirection: 'column',

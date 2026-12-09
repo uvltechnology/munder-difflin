@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { queueWakeReady } from './queueWake';
 import { useStore, type Agent, type QueuedMessage, type StationKind, type ToolKind } from '@/store/store';
 import { startedRowPatch } from './startedRow';
 import {
@@ -30,8 +31,9 @@ import { sizeClearReady } from '../../../shared/codexSizeClear';
 import { commandWithModel } from '../../../shared/liveModel';
 import { effectiveGodCommand } from '../../../shared/godCommand';
 import { agentExitOf } from '../../../shared/agentExit';
+import { officeRoleCharacter } from '../../../shared/officeRoles';
 import { godRunning, refusedBecauseAlive } from '../../../shared/godBoot';
-import { resolveGodName } from '../../../shared/godIdentity';
+import { LOGICA_BOSS_CHARACTER, resolveGodName } from '../../../shared/godIdentity';
 import { resolveResponder } from '../../../shared/responder';
 import { RESPONSE_STYLE_TAG, renderResponseStyle } from '../../../shared/responseStyle';
 import { acquireTerminal, resetTerminal, isTerminalAutomationSafe, terminalAutomationBlockFor } from '@/components/terminalPool';
@@ -39,7 +41,7 @@ import { TURN_END_READING_MS, compactAwaited, decideContextTrigger } from '../..
 import { canDeliverToAgent, canSendNowMidTurn, deliverWithAcknowledgement, promptSeenSince, STUCK_MAX_AUTO_PRESSES, checkPrecondition, FORCE_COMPACT_CARRY_ON, forceCompactDue, statusAfterDelivery, statusWhenBreakerClears, stuckHeadAction, stuckHeadsReleasedBy } from './queueDelivery';
 import { forgetExitedTerminals } from '../../../shared/openQuestion';
 import { openQuestions } from '@/store/openQuestions';
-import { OFFICE_CAST, DEFAULT_CHARACTER } from '@/scene/office/castRoster';
+import { OFFICE_CAST, DEFAULT_CHARACTER, type OfficeCharacterName } from '@/scene/office/castRoster';
 import { terminalWorkOrderPrompt } from '../../../shared/terminalWorkOrder';
 
 const GOD_ID = 'god';
@@ -113,12 +115,13 @@ function withStandingContext(agent: Agent, text: string, style: string | undefin
 // The first thing Michael (god) is told on a fresh spawn — orient him and put
 // him to work running the floor. Kept terse and action-oriented.
 const INITIAL_GOD_PROMPT = [
-  "You're online as Michael, the orchestrator of the hive. Get oriented, then start running the floor:",
+  "You're online as Setsuna, the orchestrator of the hive. Get oriented, then start running the floor:",
   '1. Read your memory.md and drain every message in your inbox.',
   '2. Review board.md + tasks.json and the current roster of agents (active vs archived).',
   '3. Check fleet health: read fleet.json in the hive root for every agent\'s live tokens, cost, status, breaker level, and inbox backlog (`claude agents` will NOT show your hive\'s agents). Flag anyone stalled, over-budget, or breaker-armed.',
   '4. Skim COMMANDS.md (hive root) for the Claude Code commands you can use.',
-  'Then begin orchestrating: triage requests, delegate work to the team, and keep everyone unblocked. You are fully autonomous — there is no approval queue, so handle tool-permission prompts in this session yourself (the human can approve them remotely from their phone).'
+  '5. Read LOGICA-WORKFLOW.md. Delegate through Sumeragi, the Office Manager; establish that real worker through the normal hire/spawn mechanism if absent. Employee reports, not the owner, supply task progress. Do not launch staff without current work.',
+  'Then triage requests, coordinate through Sumeragi, and keep the team unblocked. Ask the owner for business decisions or missing inputs. Follow the existing permissions for tool use, external communications, publishing and spending.'
 ].join('\n');
 
 /**
@@ -249,7 +252,7 @@ function enrichTaskPrompt(text: string): string {
     `ENRICH TASK: ${text}`,
     '',
     '(Identify the relevant project, cd in, gather READ-ONLY context, then send the improved,',
-    'self-contained prompt to Michael via an outbox message with "to":"god". Do not do the task yourself.)'
+    'self-contained prompt to Setsuna via an outbox message with "to":"god". Do not do the task yourself.)'
   ].join('\n');
 }
 
@@ -554,8 +557,8 @@ export function useHive(config: HarnessConfig | null): void {
       const god: Agent = {
         id: GOD_ID,
         name: godName,
-        character: 'michael',
-        accent: 'lemon',
+        character: LOGICA_BOSS_CHARACTER,
+        accent: 'lilac',                 // the CEO wears the brand violet
         description: 'Runs the office, sorts requests, and asks you only about critical calls.',
         project: 'hive',
         tmuxTarget: '',
@@ -639,6 +642,7 @@ export function useHive(config: HarnessConfig | null): void {
       const { updateAgent, agents } = useStore.getState();
       const self = agents.find((a) => a.id === e.agentId);
       if (!self) return;
+      const geminiHooks = inferAgentProvider(self.command, self.provider) === 'gemini';
       // A hook event is proof of life: whatever died has been replaced.
       if (self.exit) updateAgent(e.agentId, { exit: undefined });
       // Breaker precedence (#5C): a constrained/stopped agent stays 'looping'
@@ -653,12 +657,14 @@ export function useHive(config: HarnessConfig | null): void {
       if (e.event === 'PostCompact' || e.event === 'SessionStart') delete compactTypedAt.current[e.agentId];
       // Hook events are the authoritative status source for real agents (the
       // pty-stream parser only refines the on-floor action/station).
-      if (question === 'open') {
+      if (question === 'open' || openQuestions.isOpen(e.agentId)) {
         // A menu is on screen and waiting for a person. Not `working`: the
         // quiescence fallback would turn the menu's silence into `idle`, and
         // `idle` is what lets the drain type. Same split as a permission prompt:
         // only the orchestrator escalates to the human.
         if (!breakerArmed) updateAgent(e.agentId, { status: self.isGod ? 'blocked' : 'waiting', action: 'asking a question', carrying: undefined });
+      } else if (geminiHooks && (e.event === 'SessionStart' || e.event === 'StopFailure')) {
+        if (!breakerArmed) updateAgent(e.agentId, { status: 'idle', action: 'idle', carrying: undefined });
       } else if (e.event === 'PreCompact') {
         // #5C — agent entered /compact; show it's boxing up context, not frozen.
         if (!breakerArmed) updateAgent(e.agentId, { status: 'compacting', action: 'compacting context', carrying: undefined });
@@ -668,7 +674,7 @@ export function useHive(config: HarnessConfig | null): void {
         const m = stationForTool(e.tool);
         if (!breakerArmed) updateAgent(e.agentId, { status: 'working', currentStation: m.station, carrying: m.carry, action: `using ${e.tool}` });
         useStore.getState().bumpToolCount(e.agentId); // usage proxy for the command center
-      } else if (e.event === 'PostToolUse' || e.event === 'UserPromptSubmit') {
+      } else if (e.event === 'PostToolUse' || e.event === 'PostToolUseFailure' || e.event === 'UserPromptSubmit') {
         if (e.event === 'UserPromptSubmit' && e.promptTail) {
           releaseStuckByProof(e.agentId, e.promptTail);
           if (!proveLate(e.agentId, e.promptTail)) keepPrompt(e.agentId, e.promptTail);
@@ -692,7 +698,7 @@ export function useHive(config: HarnessConfig | null): void {
         // undrained. Treat it as idle; a follow-up tool/turn re-sets working.
         if (!breakerArmed) updateAgent(e.agentId, { status: 'idle', action: 'idle', carrying: undefined });
         compactAtTurnEnd.current?.(e.agentId);
-      } else if (e.event === 'Stop' || e.event === 'SubagentStop') {
+      } else if (e.event === 'Stop' || (e.event === 'SubagentStop' && !geminiHooks)) {
         // A blocked Stop means the agent is being re-engaged to process its
         // inbox — it's NOT idle, so keep it working until it genuinely stops.
         if (e.blocked) {
@@ -729,7 +735,7 @@ export function useHive(config: HarnessConfig | null): void {
           // Only the god agent escalates to the human; sub-agents are autonomous
           // and read as "waiting" (parked on god, not on you).
           updateAgent(e.agentId, { status: self.isGod ? 'blocked' : 'waiting' });
-        } else if (!openQuestions.isOpen(e.agentId)) {
+        } else if (!geminiHooks && !openQuestions.isOpen(e.agentId)) {
           // Idle notification — responded, nothing to do. Linger, don't flag.
           // Not while a question is open: the same Notification fires for a menu
           // nobody has answered, and that agent is waiting, not idle.
@@ -928,6 +934,10 @@ export function useHive(config: HarnessConfig | null): void {
       const { agents, updateAgent } = useStore.getState();
       for (const a of agents) {
         if (!a.ptyId || a.status !== 'working') continue;
+        // Gemini can be silent throughout a model/tool call. Its actual
+        // BeforeAgent/AfterAgent hooks, not PTY silence, own its turn status.
+        if (inferAgentProvider(a.command, a.provider) === 'gemini') continue;
+        if (openQuestions.isOpen(a.id)) continue;
         // Never fight the breaker pin (a constrained/stopped agent stays 'looping')
         // or a still-booting agent (its boot sequence is mid-type).
         const bl = breakerLevel.current[a.id];
@@ -1129,6 +1139,16 @@ export function useHive(config: HarnessConfig | null): void {
       // the queue with no escape hatch at all. Idle/draft/picker safety below
       // still applies to manual messages; only the pause is bypassed.
       if (control?.autoDeliveryPaused && !next.manual) return { sent: false };
+      // Wake before handing this message to main's submit chain. Otherwise a
+      // sleeping Gemini can receive the task before its delayed startup seed.
+      // The task stays queued and the next pass observes the fresh worker card.
+      if (!await queueWakeReady(target, async id => {
+        const result = await window.cth.wakeAgent(id);
+        // Registry polling can reach the card before the spawn notification;
+        // the waking caller must also own the post-start grace period.
+        if (result.ok) bootGraceUntil.current[id] = Date.now() + BOOT_GRACE_MS;
+        return result;
+      })) return { sent: false };
       // Hold queued messages until the target finishes its boot sequence.
       if ((bootGraceUntil.current[target.id] ?? 0) >= now) return { sent: false };
       // The user owns the prompt: a draft they are writing, or a menu they
@@ -1462,11 +1482,19 @@ export function useHive(config: HarnessConfig | null): void {
     if (!config?.onboardingComplete) return;
     const offSpawn = window.cth.onHiveAgentSpawned?.((rec) => {
       if (!rec?.id) return;
+      // A real new process gets grace even if registry polling has already
+      // changed this row from sleeping to awake before this notification.
+      bootGraceUntil.current[rec.id] = Date.now() + BOOT_GRACE_MS;
+      seeded.current.delete(rec.id);
       // Already carded: a row that is down takes the terminal main started (startedRow.ts); one that is up is this window's own start.
       const listed = useStore.getState().agents.find((a) => a.id === rec.id);
       if (listed) {
         const patch = startedRowPatch(listed, rec);
-        if (patch) useStore.getState().updateAgent(rec.id, patch);
+        if (patch) {
+          // A main-initiated resource wake has its own CLI launch/briefing too.
+          // Protect the new process before exposing its idle row to the drain.
+          useStore.getState().updateAgent(rec.id, patch);
+        }
         return;
       }
       // An explicit character wins; otherwise infer it from the name, which is
@@ -1477,9 +1505,13 @@ export function useHive(config: HarnessConfig | null): void {
       // than breaking the card.
       const castMember = (q?: string) =>
         q ? OFFICE_CAST.find((m) => m.name === q || m.displayName.toLowerCase() === q)?.name : undefined;
+      // The Logica cast are `custom:` avatars, which the stock cast above never matches; a worker
+      // named after an Office role (Sumeragi, Lockon, ...) takes that role's avatar before the default.
       const character =
         castMember(rec.character?.trim().toLowerCase()) ??
+        (officeRoleCharacter(rec.character) as OfficeCharacterName | undefined) ??
         castMember((rec.name || rec.id).toLowerCase()) ??
+        (officeRoleCharacter(rec.name) as OfficeCharacterName | undefined) ??
         DEFAULT_CHARACTER;
       // Accent is otherwise hashed from the worker id, which is stable but not
       // choosable. An unrecognised accent keeps the hash.

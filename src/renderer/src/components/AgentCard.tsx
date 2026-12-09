@@ -17,12 +17,22 @@ import type { AgentProvider } from '@shared/agentProvider';
 import type { AgentExit } from '@shared/agentExit';
 import { Ago } from './agentRow/Ago';
 import { ContextGauge, contextPercent, percentColor, segmentsOf } from './agentRow/ContextGauge';
+import type { OfficeActivityView } from './agentRow/officeActivityView';
+import { AIConnectionDot } from './agentRow/AIConnectionDot';
+import { employeeCardView } from './agentRow/employeeCardView';
+import { EmployeeDepartment } from './agentRow/EmployeeDepartment';
+import { SalesUnreadBadge } from './sales/SalesUnreadBadge';
 
 export interface AgentCardProps {
+  agentId?: string;
   name: string;
+  role?: string;
   character: OfficeCharacterName;
   accent: AccentColorName;
   status: StatusKind;
+  officeActivity?: OfficeActivityView;
+  /** Accountable ledger work, independent of the actual CLI run state. */
+  assignedWork?: boolean;
   /** This agent's pty, if it has one. Only used to notice that the USER has
    *  unsent text on its prompt — which holds the agent's queue, and otherwise
    *  looks identical to an idle agent with nothing to do. */
@@ -48,9 +58,7 @@ export interface AgentCardProps {
   doingCount?: number;
   onTaskNoteClick?: () => void;
   draggable?: boolean; // must sit on the <button> itself — Chromium won't start a drag on an ancestor from inside a form control
-  /** Private note, kept on the record; the card no longer draws it (0.5.3,
-   *  Pam's Classic cards: the strip card is 236 × 92, one size for every
-   *  agent). The roster row and the editor still show it. */
+  /** Private note, kept on the record; the roster row and editor show it. */
   note?: string;
   /** Opens the note editor (the strip owns the editing overlay). */
   onEditNote?: () => void;
@@ -72,19 +80,14 @@ export interface AgentCardProps {
 }
 
 export const CARD_W = 236;
-export const CARD_H = 92;
+export const CARD_H = 112;
 
 /**
- * THE STRIP CARD, 0.5.3 (Pam's Classic cards, hive/shared/design/sidebar-free/
- * final, card 2). One size for every agent: 236 × 92. A portrait tile on the
- * accent ground; the name in the display face with the BOSS tag and the
- * status chip beside it; the engine tile, the model and the context percent;
- * then the ticket id and the live action on one line with its age; and the
- * eight segment gauge along the bottom edge. The orchestrator's card is
- * lemon-light with a lemon border and stands proud of the row, as before.
+ * Consistent employee identity above the engine and actual work evidence.
+ * The orchestrator retains its accent surface and separate voice controls.
  */
 export function AgentCard({
-  name, character, accent, status, ptyId, project, action, progress = 0,
+  agentId, name, role, character, accent, status, officeActivity, assignedWork, ptyId, project, action, progress = 0,
   contextTokens, contextLimit, selected, isGod, onClick, onRename,
   doingCount = 0, onTaskNoteClick, draggable,
   provider, model, ticketId, ticketTitle, lastTs, exit, onHold, onContextMenu, editRequest
@@ -92,18 +95,23 @@ export function AgentCard({
   const { t } = useTranslation();
   const [hover, setHover] = useState(false);
   const typing = useHasTerminalDraft(ptyId);
+  const showTyping = typing && !exit && officeActivity?.label !== 'Waking';
+  const identity = employeeCardView({ name, role, character, isGod }, showTyping
+    ? { status: 'typing', aiPaused: false }
+    : officeActivity ?? { status, aiPaused: false });
+  const work = identity.work;
 
   // IDENTITY and SELECTION are two different things: god is marked by its
   // SURFACE, everyone shares the same 1px panel border, and selection is one
   // accent-independent ring, identical on every card, god included.
-  const selectionRing = selected ? '0 0 0 2px var(--cth-ink-900)' : '';
+  const selectionRing = selected ? '0 0 0 2px var(--cth-brand)' : '';
   const lift = (isGod ? -2 : 0) - (hover ? 1 : 0) - (selected ? 1 : 0);
   const godSurface: React.CSSProperties = isGod
     ? { background: `var(--cth-${accent}-light)`, boxShadow: `inset 0 0 0 1px var(--cth-${accent})` }
     : {};
   const dropShadow = isGod
-    ? `2px 3px 0 0 rgba(26,19,32,${hover ? 0.2 : 0.14})`
-    : (hover ? '1px 2px 0 0 rgba(26,19,32,0.12)' : 'none');
+    ? `0 6px 16px rgba(48,24,96,${hover ? 0.18 : 0.12})`
+    : (hover ? '0 3px 10px rgba(48,24,96,0.12)' : 'none');
   const outerShadow = [selectionRing, dropShadow === 'none' ? '' : dropShadow].filter(Boolean).join(', ') || 'none';
 
   // The gauge is the classic 0..8 `progress`; the percent is the session's own
@@ -119,7 +127,7 @@ export function AgentCard({
   // with nothing to say is waiting, not idle). A dead agent says so.
   const liveText = exit
     ? `${crashed ? t('agentRow.crashed') : exit.verdict === 'finished' ? t('agentRow.finished') : t('agentRow.stopped')} · ${exit.exitCode !== undefined ? `exit ${exit.exitCode}` : exit.signal !== undefined ? `signal ${exit.signal}` : ''}`.replace(/ · $/, '')
-    : (status !== 'idle' && action) ? actionWords(action, t) : (ticketTitle || (action && actionWords(action, t)) || t(labelKeyByStatus[status]));
+    : work ? work.detail ?? (action ? actionWords(action, t) : ticketTitle || t(labelKeyByStatus[work.status])) : ticketTitle || '';
   const ticketTip = doingCount > 1 ? t('agentCard.doingTasksPlural', { count: doingCount }) : doingCount === 1 ? t('agentCard.doingTasks', { count: doingCount }) : ticketTitle;
 
   return (
@@ -127,6 +135,7 @@ export function AgentCard({
       role="button"
       tabIndex={0}
       data-agent-strip-card={name}
+      data-assigned-work={assignedWork ? '' : undefined}
       onClick={onClick}
       onContextMenu={onContextMenu}
       onKeyDown={(event) => {
@@ -147,12 +156,14 @@ export function AgentCard({
         position: 'relative',
         transform: lift ? `translateY(${lift}px)` : 'none',
         boxShadow: outerShadow,
-        transition: 'transform 90ms steps(2, end), box-shadow 90ms steps(2, end)'
+        borderRadius: 12,
+        transition: 'transform 160ms var(--cth-ease), box-shadow 160ms var(--cth-ease)'
       }}
     >
       <PixelPanel
         variant="default"
-        style={{ height: '100%', padding: '6px 8px 8px', ...godSurface }}
+        style={{ height: '100%', padding: '6px 8px 8px', ...godSurface,
+          ...(assignedWork ? { boxShadow: 'inset 0 0 0 2px var(--cth-mint)' } : {}) }}
         noPadding
       >
         <div style={{ display: 'flex', gap: 8, height: '100%' }}>
@@ -167,80 +178,85 @@ export function AgentCard({
             <SpritePortrait character={character} size={36} />
           </div>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            {/* Line 1: name, BOSS, 1:1, the status chip. */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, height: 14 }}>
+            {/* Identity is stable while office-floor activities change. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, height: 16 }}>
               {onRename ? (
-                <AgentNameEditor name={name} onCommit={onRename} uppercase fontSize={8} editRequest={editRequest} pencil={false} />
+                <AgentNameEditor name={name} onCommit={onRename} uppercase fontSize={11} editRequest={editRequest} pencil={false} />
               ) : (
                 <span style={{
-                  fontFamily: 'var(--cth-font-display)', fontSize: 8, lineHeight: '13px',
+                  fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '16px',
                   color: 'var(--cth-ink-900)', flex: 1, minWidth: 0,
                   whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
                 }}>{name.toUpperCase()}</span>
               )}
               {isGod && (
                 <span data-boss style={{
-                  fontFamily: 'var(--cth-font-display)', fontSize: 7, lineHeight: '11px',
+                  fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '13px',
                   background: `var(--cth-${accent})`, color: 'var(--cth-ink-900)',
                   padding: '1px 4px 0', flexShrink: 0
                 }}>{t('agentCard.boss')}</span>
               )}
               {onHold && (
                 <span data-hold title={t('agentRow.oneOnOne')} style={{
-                  fontSize: 9, lineHeight: '12px', padding: '0 3px', flexShrink: 0,
+                  fontSize: 11, lineHeight: '14px', padding: '0 4px', flexShrink: 0,
                   background: 'var(--cth-cream-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)', color: 'var(--cth-ink-500)'
                 }}>1:1</span>
               )}
-              {/* flexShrink:0: the chip is a fixed 2-to-5 character thing; when
-                  it was allowed to shrink, the browser resolved the overflow by
-                  eating the NAME instead. */}
-              {/* The chip at card scale: the orchestrator's row holds NAME, BOSS
-                  and the chip in 176px, and the chip's default padding took
-                  the name down to "MICHA…". Same chip, tighter box. */}
-              <PixelBadge status={typing ? 'typing' : status} style={{ flexShrink: 0, marginLeft: 'auto', padding: '1px 5px 0', gap: 4, fontSize: 10.5, lineHeight: '14px' }} />
+              {!isGod && <EmployeeDepartment department={identity.department} />}
             </div>
-            {/* Line 2: engine tile, model, context percent. */}
-            <div data-engine-line style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, height: 14, fontSize: 10.5, color: 'var(--cth-ink-500)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, minHeight: 14 }}>
+              <span data-employee-position title={identity.position} style={{ flex: 1, minWidth: 0, fontSize: 11, lineHeight: '14px', color: 'var(--cth-ink-700)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{identity.position}</span>
+              {isGod && <EmployeeDepartment department={identity.department} />}
+            </div>
+            {/* Engine tile, model, context percent. */}
+            <div data-engine-line style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, height: 16, fontSize: 12, color: 'var(--cth-ink-500)' }}>
+              <AIConnectionDot agentId={agentId} crashed={crashed} paused={officeActivity?.aiPaused}/>
               <EngineMark provider={provider} size={13} title={`${engine} · ${word}`} />
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{word}</span>
               {pct !== null && (
                 <span data-context-pct title={gaugeTitle} style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums', fontWeight: 500, color: percentColor(pct) }}>{pct}%</span>
               )}
             </div>
-            {/* Line 3: the ticket id and the live action, its age at the end.
+            {/* The ticket id and actual work, with its age at the end.
                 A crash takes the whole line in coral. */}
-            <div
+            {(work || liveText || ticketId) && <div
               data-live-line
-              title={exit ? liveText : `${project}${action ? `: ${actionWords(action, t)}` : ''}`}
+              title={`${project}: ${liveText}`}
               style={{
-                display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, height: 14,
-                fontSize: 11, lineHeight: '14px',
+                display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, height: 16,
+                fontSize: 12, lineHeight: '16px',
                 color: exit ? 'var(--cth-coral)' : 'var(--cth-ink-500)'
               }}
             >
+              {work && !work.detail && <PixelBadge status={work.status} label={work.label} style={{ padding: '0 4px', gap: 4, fontSize: 10, lineHeight: '14px' }} />}
               {!exit && ticketId && (
                 <span
                   data-ticket={ticketId} title={ticketTip}
                   onClick={(e) => { if (onTaskNoteClick) { e.stopPropagation(); onTaskNoteClick(); } }}
-                  style={{ flexShrink: 0, fontFamily: 'var(--cth-font-mono, ui-monospace, Menlo, monospace)', fontSize: 10, color: 'var(--cth-ink-500)', cursor: onTaskNoteClick ? 'pointer' : undefined }}
+                  style={{ flexShrink: 0, fontFamily: 'var(--cth-font-mono, ui-monospace, Menlo, monospace)', fontSize: 11, color: 'var(--cth-ink-500)', cursor: onTaskNoteClick ? 'pointer' : undefined }}
                 >{ticketId}</span>
               )}
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{liveText}</span>
-              {!exit && <Ago ts={lastTs} style={{ fontSize: 10 }} />}
-            </div>
+              {!exit && <Ago ts={officeActivity?.changedAt ?? lastTs} style={{ fontSize: 11 }} />}
+            </div>}
             {/* God: voice on its own compact row, above the gauge as before. */}
             {isGod && (
               <div
-                style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden', height: 14 }}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden', height: 16 }}
                 onClick={(e) => e.stopPropagation()}
               >
                 <RealtimeMichaelToggle />
                 <CostHud compact />
               </div>
             )}
-            {/* The gauge, pinned to the card's bottom edge. */}
-            <div style={{ marginTop: 'auto', display: 'flex' }} title={gaugeTitle}>
-              <ContextGauge segments={segments} accent={accent} height={4} />
+            {/* The bottom edge: a Sales employee's inbox badge on its own line, above the gauge. It used to share the
+                role line and squeezed "Quotes & Follow-ups" down to "Quotes &…"; the rows above stay aligned
+                with every other card and the badge takes the spare height. (Renders nothing for non-Sales roles.) */}
+            <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3, minWidth: 0, maxWidth: '100%' }}>
+              <SalesUnreadBadge member={{ name, role, character, isGod }} agentId={agentId} />
+              <div style={{ display: 'flex', alignSelf: 'stretch' }} title={gaugeTitle}>
+                <ContextGauge segments={segments} accent={accent} height={4} />
+              </div>
             </div>
           </div>
         </div>

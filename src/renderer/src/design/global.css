@@ -4,7 +4,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-/* The app is a fixed cream/light design. Without declaring it, Chromium on a
+/* The app is a fixed light design (dark swaps tokens). Without declaring it, Chromium on a
    dark-mode OS styles form controls with the DARK UA scheme — most visibly a
    white (invisible) text caret on our cream textareas. */
 :root { color-scheme: light; }
@@ -33,14 +33,17 @@ html, body, #root {
 }
 
 body {
-  /* tiny diagonal cream noise — pure CSS, no images */
+  /* Logica: a soft violet / teal wash instead of the old diagonal cream noise —
+     pure CSS, no images. */
   background-image:
-    repeating-linear-gradient(
-      45deg,
-      rgba(232, 217, 160, 0.20) 0 1px,
-      transparent 1px 6px
-    );
+    radial-gradient(1100px 560px at 88% -12%, rgba(139, 100, 179, 0.14), transparent 62%),
+    radial-gradient(900px 520px at -8% 112%, rgba(63, 156, 152, 0.10), transparent 60%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+
+::selection { background: rgba(109, 63, 196, 0.24); }
 
 button, input, textarea, select {
   font-family: inherit;
@@ -73,12 +76,12 @@ input, textarea, [contenteditable='true'] {
 .cth-scroll-hidden { scrollbar-width: none; -ms-overflow-style: none; }
 .cth-scroll-hidden::-webkit-scrollbar { width: 0; height: 0; display: none; }
 
-/* Pixel-snapping for any rasterised content */
-canvas, img, svg { image-rendering: pixelated; image-rendering: crisp-edges; }
+/* Pixel-snapping for rasterised sprites. SVG icons are vector — they stay smooth. */
+canvas, img { image-rendering: pixelated; image-rendering: crisp-edges; }
 
-/* Focus ring — 2px outer offset, ink */
+/* Focus ring — brand violet, offset */
 :focus-visible {
-  outline: 1px solid var(--cth-ink-300);
+  outline: 2px solid var(--cth-brand);
   outline-offset: 2px;
 }
 
@@ -93,21 +96,59 @@ canvas, img, svg { image-rendering: pixelated; image-rendering: crisp-edges; }
    click into the box. Both :focus and :focus-visible: a textarea you clicked
    into is exactly as focused as one you tabbed into, and here we WANT the mouse
    case — it is the one the founder is looking at while typing. */
-.cth-input { box-shadow: inset 0 0 0 1px var(--cth-ink-100); }
+.cth-input { box-shadow: inset 0 0 0 1px var(--cth-ink-300); border-radius: var(--cth-radius-md); transition: box-shadow 140ms var(--cth-ease); }
 .cth-input:focus,
-.cth-input:focus-visible { box-shadow: inset 0 0 0 2px var(--cth-ink-700); }
+.cth-input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--cth-brand), var(--cth-ring); }
 
-/* Custom scrollbar — chunky, pixel-feel */
-::-webkit-scrollbar { width: 12px; height: 12px; }
-::-webkit-scrollbar-track {
-  background: var(--cth-cream-200);
-  box-shadow: inset 0 0 0 1px var(--cth-ink-100);
-}
+/* Custom scrollbar — slim, rounded, quiet until hovered */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: var(--cth-ink-700);
-  box-shadow: inset 0 0 0 1px var(--cth-ink-300);
+  background: var(--cth-ink-300);
+  border-radius: var(--cth-radius-pill);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover { background: var(--cth-ink-900); }
+::-webkit-scrollbar-thumb:hover { background: var(--cth-ink-500); background-clip: content-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ─── Logica modern layer ─────────────────────────────────────────────────────
+   The app is styled with inline styles + tokens, and its boxes are drawn as
+   hairline inset shadows (`inset 0 0 0 1px …`). Those never had corners. Rather
+   than touch every one of ~100 components, the shape is applied here, once:
+   every hairline-boxed element and every native control gets rounded corners,
+   and inline `borderRadius` (a pill, a circle) still wins over these rules
+   because inline beats a selector. */
+button, input, textarea, select { border-radius: var(--cth-radius-sm); }
+[style*="inset 0 0 0 1px"], [style*="inset 0 0 0 2px"],
+[style*="border: 1px solid"], [style*="border: 2px solid"] { border-radius: var(--cth-radius-sm); }
+button, [role="button"], [role="tab"], a {
+  transition: background-color 140ms var(--cth-ease), box-shadow 140ms var(--cth-ease),
+    transform 140ms var(--cth-ease), color 140ms var(--cth-ease), opacity 140ms var(--cth-ease);
+}
+button:not(:disabled):hover { filter: saturate(1.06); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--cth-brand); }
+input[type="range"] { accent-color: var(--cth-brand); }
+
+/* Display-face labels were pixel caps; they are now tracked, bold Inter. */
+[style*="cth-font-display"] { letter-spacing: 0.05em; font-weight: 700; }
+/* The pixel face was legible at 7-10px (it is a wide face); Inter is not. 60-odd
+   labels hard-code those sizes, so floor them here instead of editing each one. */
+[style*="cth-font-display"][style*="font-size: 7px"],
+[style*="cth-font-display"][style*="font-size: 8px"],
+[style*="cth-font-display"][style*="font-size: 9px"] { font-size: 11px !important; }
+[style*="cth-font-display"][style*="font-size: 10px"] { font-size: 12px !important; }
+/* The same floor for text in the UI and mono faces: 8-9px Inter is not readable at all, and 10px is a
+   squint. (Mono badges at 10px — git letters, line numbers — are sized to their boxes, so they keep it.) */
+[style*="font-size: 8px"], [style*="font-size: 9px"] { font-size: 11px !important; }
+[style*="font-size: 10px"]:not([style*="cth-font-mono"]):not([style*="cth-font-display"]) { font-size: 11px !important; }
+
+/* Modal backdrops: a soft violet veil with blur, not a flat black sheet. */
+[style*="rgba(26, 19, 32, 0.6)"], [style*="rgba(26, 19, 32, 0.7)"] {
+  background: rgba(32, 18, 66, 0.46) !important;
+  -webkit-backdrop-filter: blur(7px) saturate(1.15);
+  backdrop-filter: blur(7px) saturate(1.15);
+}
 
 /* commit-graph (open-source git visualiser) — harmonise with the pixel theme */
 /* Commit history. The `* { font-family: … !important }` blanket that used to live
@@ -149,18 +190,19 @@ canvas, img, svg { image-rendering: pixelated; image-rendering: crisp-edges; }
   top: calc(100% + 6px);
   right: 0;
   white-space: nowrap;
-  padding: 3px 7px 2px;
+  padding: 5px 9px;
   font-family: var(--cth-font-ui);
   font-size: 11px;
   line-height: 16px;
-  color: var(--cth-cream-100);
+  color: var(--cth-cream-50);
   background: var(--cth-ink-900);
-  box-shadow: inset 0 0 0 1px var(--cth-ink-700);
+  border-radius: var(--cth-radius-sm);
+  box-shadow: var(--cth-shadow-md);
   opacity: 0;
   pointer-events: none;
   /* Delay matches the native tooltip feel, so it does not flash while the
      pointer is just crossing the title bar on its way somewhere else. */
-  transition: opacity 90ms ease-out 400ms;
+  transition: opacity 120ms ease-out 400ms;
   z-index: 100;
 }
 .cth-tip:hover::after,
@@ -180,17 +222,17 @@ canvas, img, svg { image-rendering: pixelated; image-rendering: crisp-edges; }
   line-height: 15px;
 }
 
-/* Settings (gear) button in the title bar — a clear bordered chip with a
-   neo-brutalist hover (lemon fill + offset shadow) so it reads as a button. */
-.cth-settings-btn { transition: background 80ms steps(2), box-shadow 80ms steps(2), transform 80ms steps(2); }
+/* Settings (gear) button in the title bar — a bordered chip that lifts and
+   tints violet on hover so it reads as a button. */
+.cth-settings-btn { transition: background-color 140ms var(--cth-ease), box-shadow 140ms var(--cth-ease), transform 140ms var(--cth-ease); }
 .cth-settings-btn:hover {
-  background: var(--cth-lemon) !important;
-  box-shadow: inset 0 0 0 1px var(--cth-ink-300), 2px 2px 0 0 var(--cth-ink-900) !important;
-  transform: translate(-1px, -1px);
+  background: var(--cth-brand-soft) !important;
+  box-shadow: inset 0 0 0 1px var(--cth-brand), var(--cth-shadow-md) !important;
+  transform: translateY(-1px);
 }
 .cth-settings-btn:active {
-  transform: translate(0, 0);
-  box-shadow: inset 0 0 0 1px var(--cth-ink-300) !important;
+  transform: translateY(0);
+  box-shadow: inset 0 0 0 1px var(--cth-brand) !important;
 }
 
 /* Keyframes — pixel-style: step-based, no easing */

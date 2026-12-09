@@ -1,4 +1,4 @@
-import logicaLogo from '@/assets/logica-brand.webp';
+import logicaLogo from '@/assets/brand/logica-mark.png';
 import { useEffect, useLayoutEffect, useState, lazy, Suspense, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore, selectedAgent } from '@/store/store';
@@ -32,6 +32,7 @@ import { useAppTheme, toggleAppTheme } from '@/design/theme';
 import { normalizeSeason, setSeason } from '@/design/season';
 import { GlyphSprite } from '@/components/RoleGlyph';
 import { LimitsChip } from '@/components/limits/LimitsChip';
+import { SocialStatusIcons } from '@/components/SocialStatusIcons';
 import { SettingsModal, type Section as SettingsSection } from '@/components/SettingsModal';
 import { INTEGRATIONS_EVENT } from '@/components/integrations/integrationsNav';
 import { PixelPanel } from '@/components/PixelPanel';
@@ -439,7 +440,7 @@ export function App() {
         }}
       >
         <WindowMenuButton />
-        <img src={logicaLogo} alt="Logica" style={{ width: 30, height: 30, objectFit: 'cover', borderRadius: 6 }} />
+        <img src={logicaLogo} alt="Logica" style={{ width: 30, height: 30, display: 'block', flexShrink: 0 }} />
         <strong style={{ color: '#fff', whiteSpace: 'nowrap', fontSize: 15 }}>Logica Virtual Office</strong>
         <nav aria-label="Logica navigation" className="cth-titlebar-nodrag"
           style={{ display: 'flex', gap: 5 }}>
@@ -463,7 +464,10 @@ export function App() {
         {/* Usage limits: 28 px to match the buttons beside it. It takes the
             right hand push. */}
         <UpdateBadge />
-        <LimitsChip />
+        <div className="cth-titlebar-nodrag" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <SocialStatusIcons />
+          <LimitsChip />
+        </div>
         {/* v0.3.4: theme + fullscreen live HERE (top right), not buried in the
             terminal header — and the theme darkens the whole app, terminals
             included (design/theme.ts + tokens.css dark block). */}

@@ -7,7 +7,7 @@
  */
 import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import brandLogo from '@brand/logo.png?url';
+import brandLogo from '@/assets/brand/logica-mark.png?url';
 import { OWN_FRAME } from '../design/windowChrome';
 import { Icon } from './Icon';
 
@@ -25,7 +25,7 @@ export function WindowMenuButton() {
   const pressed = open ? { background: 'var(--cth-cream-200)' } : {};
   return (
     <>
-      <img src={brandLogo} alt="" style={{ width: 16, height: 16, display: 'block', imageRendering: 'pixelated', flexShrink: 0 }} />
+      <img src={brandLogo} alt="" style={{ width: 16, height: 16, display: 'block', borderRadius: 4, flexShrink: 0 }} />
       <button
         type="button"
         // The app's own tip, left anchored at the bar's left end, not a native title: a native tooltip stayed up

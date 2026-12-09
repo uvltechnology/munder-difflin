@@ -121,5 +121,5 @@ export function integrationsBriefLine(entries: ReadonlyArray<IntegrationListEntr
   });
   const more = entries.length > BRIEF_MAX_ENTRIES ? `; and ${entries.length - BRIEF_MAX_ENTRIES} more` : '';
   const list = shown.length ? `${shown.join('; ')}${more}` : 'none';
-  return `LIVE INTEGRATIONS at your start: ${list}. This changes while you run: GET $MD_BROKER_URL/integrations with your broker token lists what is live now and what each allows (section 3 of the capabilities skill says how to call each and what every refusal means).`;
+  return `LIVE API/WEBHOOK INTEGRATIONS at your start: ${list}. Social browser MCP is separate: run md-social --json, or read the socialMcp field of GET $MD_BROKER_URL/integrations. An empty API list does not mean social accounts are disconnected. This changes while you run: GET $MD_BROKER_URL/integrations with your broker token lists what is live now and what each allows (section 3 of the capabilities skill says how to call each and what every refusal means).`;
 }

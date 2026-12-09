@@ -132,7 +132,7 @@ function clampBody(body: string): { text: string; clipped: boolean } {
 /* ───────────────────────────────── styles ────────────────────────────────── */
 
 const tinyCaps: CSSProperties = {
-  fontFamily: 'var(--cth-font-display)', fontSize: 9, lineHeight: '12px',
+  fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '15px',
   color: 'var(--cth-ink-500)'
 };
 const uiText: CSSProperties = {
@@ -150,7 +150,7 @@ const cardStyle: CSSProperties = {
 const pendingCardStyle: CSSProperties = {
   ...cardStyle,
   background: 'var(--cth-cream-100)',
-  boxShadow: 'inset 0 0 0 2px var(--cth-lemon)'
+  boxShadow: 'inset 0 0 0 2px var(--cth-accent)'
 };
 const bodyBox: CSSProperties = {
   background: 'var(--cth-cream-200)',
@@ -162,13 +162,13 @@ const bodyBox: CSSProperties = {
 };
 const linkButton: CSSProperties = {
   background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-  fontFamily: 'var(--cth-font-ui)', fontSize: 11, lineHeight: '16px',
+  fontFamily: 'var(--cth-font-ui)', fontSize: 12, lineHeight: '17px',
   color: 'var(--cth-ink-700)', textDecoration: 'underline', textAlign: 'left'
 };
 
 function badgeStyle(fill: string, line: string): CSSProperties {
   return {
-    fontFamily: 'var(--cth-font-display)', fontSize: 9, lineHeight: '12px',
+    fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '15px',
     padding: '3px 5px 2px', background: fill, boxShadow: `inset 0 0 0 1px ${line}`,
     color: 'var(--cth-ink-900)', flexShrink: 0
   };
@@ -301,7 +301,7 @@ function ExchangeCard({
           </span>
           <span style={{ ...tinyCaps, flexShrink: 0 }}>{relTime(Date.now() - ex.latestAt, t)}</span>
         </div>
-        <div style={{ ...muted, ...ellipsis, fontSize: 11 }} title={head.peer}>
+        <div style={{ ...muted, ...ellipsis, fontSize: 12 }} title={head.peer}>
           {hasInbound ? t('triggerHistory.from') : t('triggerHistory.to')} {head.peer || t('triggerHistory.unknown')}
         </div>
         {head.title && (
@@ -328,7 +328,7 @@ function ExchangeCard({
 
       {pending && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ ...uiText, fontSize: 11, lineHeight: '16px', color: 'var(--cth-ink-700)' }}>
+          <div style={{ ...uiText, fontSize: 12, lineHeight: '17px', color: 'var(--cth-ink-700)' }}>
             {pending.kind === 'directive'
               ? t('triggerHistory.pendingDirectiveDesc', { godName })
               : t('triggerHistory.pendingDesc', { godName })}
@@ -356,7 +356,7 @@ function ExchangeCard({
         </div>
       )}
 
-      {tail && <div style={{ ...muted, fontSize: 11 }}>{tail}</div>}
+      {tail && <div style={{ ...muted, fontSize: 12 }}>{tail}</div>}
 
       {taskId && (
         <div style={{ ...tinyCaps, ...ellipsis }} title={taskId}>{t('triggerHistory.task', { id: taskId })}</div>
@@ -371,7 +371,7 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div style={{ ...cardStyle, gap: 4 }}>
       <div style={uiText}>{title}</div>
-      <div style={{ ...muted, fontSize: 11, lineHeight: '16px' }}>{body}</div>
+      <div style={{ ...muted, fontSize: 12, lineHeight: '17px' }}>{body}</div>
     </div>
   );
 }
@@ -472,12 +472,12 @@ export function TriggerHistoryTab() {
         flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden',
         padding: 8, display: 'flex', flexDirection: 'column', gap: 8
       }}>
-        <div style={{ ...muted, fontSize: 11, lineHeight: '16px' }}>{t(section.blurbKey, { godName })}</div>
+        <div style={{ ...muted, fontSize: 12, lineHeight: '17px' }}>{t(section.blurbKey, { godName })}</div>
 
         {pendingCount > 0 && (
           <div style={{
             background: 'var(--cth-lemon-light)', boxShadow: 'inset 0 0 0 1px var(--cth-lemon)',
-            padding: '6px 8px', ...uiText, fontSize: 11, lineHeight: '16px'
+            padding: '6px 8px', ...uiText, fontSize: 12, lineHeight: '17px'
           }}>
             {pendingCount === 1
               ? t('triggerHistory.heldOne')
@@ -488,7 +488,7 @@ export function TriggerHistoryTab() {
         {error && (
           <div style={{
             background: 'var(--cth-coral-light)', boxShadow: 'inset 0 0 0 1px var(--cth-coral)',
-            padding: '6px 8px', ...uiText, fontSize: 11, lineHeight: '16px'
+            padding: '6px 8px', ...uiText, fontSize: 12, lineHeight: '17px'
           }}>{error}</div>
         )}
 
@@ -514,7 +514,7 @@ export function TriggerHistoryTab() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
             {confirmClear ? (
               <>
-                <div style={{ ...muted, fontSize: 11, lineHeight: '16px' }}>
+                <div style={{ ...muted, fontSize: 12, lineHeight: '17px' }}>
                   {t('triggerHistory.clearConfirm', { count: counts[source].total })}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>

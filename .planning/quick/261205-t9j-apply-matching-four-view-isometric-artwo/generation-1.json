@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "sumeragi",
+    "name": "Sumeragi",
+    "character": "custom:logica-office-manager",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-b428c27d-e1a0-448b-8b87-0e465e607451.png"
+  },
+  {
+    "slug": "lockon",
+    "name": "Lockon",
+    "character": "custom:logica-sales-assistant",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-e5514d41-2d17-462b-8f47-cf10c8763eda.png"
+  },
+  {
+    "slug": "louise",
+    "name": "Louise",
+    "character": "custom:logica-production-coordinator",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-9713f50f-42a7-4c04-975a-0c2fe87e3eb3.png"
+  },
+  {
+    "slug": "ian",
+    "name": "Ian",
+    "character": "custom:logica-ian",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-668e6e6c-87bc-436d-a3d6-793404ada536.png"
+  }
+]

@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { colors } from '@/design/tokens';
 import { toolIcon } from './ToolBubble';
+import { FLOOR_FONT, floorTextResolution, loadFloorFont } from './floorText';
 
 // A comic "thought cloud" pinned above an avatar's head showing what it's doing
 // RIGHT NOW (the agent's live `action`, e.g. "edit App.tsx" / "bash npm test").
@@ -12,22 +13,25 @@ import { toolIcon } from './ToolBubble';
 // consistently; the differences are the look (cloud + tail, light fill) and that
 // it stays put until the action changes (no auto-linger while the agent works).
 
-const PADDING_X = 6;
-const PADDING_Y = 3;
-const CORNER_RADIUS = 5;
-const MAX_WIDTH = 150;
+// Everything below is in SCREEN px: the container is counter-scaled by 1/zoom (see
+// setZoom), so the cloud is the same readable size at any camera zoom, and its text is
+// rasterised at the renderer's density (floorText.ts), one texel per device pixel.
+const PADDING_X = 9;
+const PADDING_Y = 5;
+const CORNER_RADIUS = 8;
+const MAX_WIDTH = 220;
 const FILL_COLOR = colors.cream[50];   // light cloud
-const OUTLINE_COLOR = colors.ink[900];
-const TEXT_COLOR = '#3d2e4a';           // ink-700
+const OUTLINE_COLOR = colors.ink[700];
+const TEXT_COLOR = '#1e1433';           // ink-900: AAA on the cloud
 const FONT_SIZE = 12;
-const RENDER_SCALE = 0.5;               // render at 2x, scale down for crispness
-const OFFSET_Y = -38;                   // a touch higher than the tool bubble
+const RENDER_SCALE = 1;                 // the inner space IS screen px
+const OFFSET_Y = -50;                   // base height of the cloud's bottom edge above the feet
+const HEAD_TOP = 42;                    // feet → crown of a standing avatar (world px): where the tail aims
 const FADE_IN_DURATION = 0.15;
 const FADE_OUT_DURATION = 0.3;
 const LINGER_DURATION = 1.2;            // only used when hide() is requested
 const DOTS_CYCLE_SPEED = 0.45;
-// Word-wrap width in the inner (unscaled) space — the inner container renders at
-// RENDER_SCALE, so the on-screen cap is MAX_WIDTH. breakWords splits unbroken
+// Word-wrap width in the inner space (= screen px). breakWords splits unbroken
 // tokens (long paths/hashes) that would otherwise still spill past the cloud.
 const WRAP_WIDTH = MAX_WIDTH / RENDER_SCALE - PADDING_X * 2;
 // Hard cap on raw characters so a pathological action string wraps to a few
@@ -53,11 +57,12 @@ export class ThoughtBubble {
   // Extra upward shift (px) applied on top of OFFSET_Y so two nearby bubbles can
   // stack instead of overlapping. Set each frame by the scene's overlap pass.
   private extraLift = 0;
-  // Current camera zoom. The bubble lives inside the zoomed world container, so
-  // when the window shrinks (fit-to-screen zoom < 1) the text used to scale
-  // down with the map and turn into ragged mush. Counter-scale so the bubble
-  // never renders below its designed 1:1 screen size; at zoom ≥ 1 it keeps
-  // scaling with the world as before.
+  // Seconds left before a passing remark fades by itself (0 = stays until replaced).
+  private autoHide = 0;
+  // Current camera zoom. The bubble lives inside the zoomed world container, so its
+  // text used to scale with the map: at this map's fit (~0.7-1.3x) a "12px" cloud was
+  // 6px on screen and ragged. Counter-scale by 1/zoom so it is ALWAYS its designed
+  // screen size, whatever the window or the zoom.
   private zoom = 1;
   // World bounds (map size in px). An avatar near the map edge — Michael's CEO
   // room sits in the top-left corner — would otherwise push its cloud out of
@@ -66,8 +71,15 @@ export class ThoughtBubble {
   private boundsH = 0;
   private boundsX = 0;
   private boundsY = 0;
+  // Where the tail aims, in cloud (screen) px: the avatar's x measured from the cloud's
+  // left edge, and the drop from the cloud's bottom edge to the avatar's crown. The cloud
+  // slides (edge clamp) and rises (overlap lift), so the tail has to follow the head
+  // rather than sit at a fixed spot, or it points at nobody.
+  private aimX = Number.NaN;
+  private aimDrop = 12;
 
   constructor() {
+    loadFloorFont();
     this.container = new Container();
     this.container.zIndex = 100000;
     this.container.eventMode = 'none';
@@ -82,12 +94,14 @@ export class ThoughtBubble {
     this.bg = new Graphics();
     this.label = new Text({
       text: '',
+      resolution: floorTextResolution(),
       style: {
         fontSize: FONT_SIZE,
-        fontWeight: 'bold',
+        fontWeight: '600',
         fill: TEXT_COLOR,
-        fontFamily: 'monospace',
+        fontFamily: FLOOR_FONT,
         align: 'left',
+        lineHeight: 16,
         wordWrap: true,
         wordWrapWidth: WRAP_WIDTH,
         breakWords: true
@@ -101,8 +115,10 @@ export class ThoughtBubble {
   }
 
   /** Show the current activity. Empty text → an animated "…" (model thinking).
-   *  `tool` (an agent's `carrying`) prefixes a small glyph when present. */
-  show(text: string, tool?: string): void {
+   *  `tool` (an agent's `carrying`) prefixes a small glyph when present.
+   *  `hideAfter` (seconds) makes it a passing remark that fades by itself; 0 keeps it until replaced or hidden. */
+  show(text: string, tool?: string, hideAfter = 0): void {
+    this.autoHide = hideAfter;
     this.isThinking = !text.trim();
     if (this.isThinking) {
       this.dotsElapsed = 0;
@@ -141,17 +157,16 @@ export class ThoughtBubble {
     this.lingerElapsed = 0;
   }
 
-  /** Update for the camera zoom: keep the bubble's SCREEN size from dropping
-   *  below 1:1 by counter-scaling while the world is zoomed out. */
+  /** Update for the camera zoom: counter-scale so the bubble keeps its screen size. */
   setZoom(z: number): void {
     if (!(z > 0) || z === this.zoom) return;
     this.zoom = z;
     this.container.scale.set(this.compensation());
   }
 
-  /** World-units multiplier that cancels a < 1 camera zoom (1 at zoom ≥ 1). */
+  /** World-units multiplier that cancels the camera zoom (a world unit is `zoom` screen px). */
   private compensation(): number {
-    return 1 / Math.min(this.zoom, 1);
+    return 1 / Math.min(Math.max(this.zoom, 0.25), 8);
   }
 
   /** The world rect the bubble must stay inside, in map px: the map, or the part shown inside the edge. */
@@ -178,6 +193,18 @@ export class ThoughtBubble {
     }
     this.container.x = Math.round(x);
     this.container.y = Math.round(y);
+    // 1/comp = screen px per world px; aim the tail at the crown of the avatar standing at (px, py).
+    const toScreen = 1 / comp;
+    this.aim((px - this.container.x) * toScreen, (py - HEAD_TOP - (this.container.y + h)) * toScreen);
+  }
+
+  /** Point the tail at the avatar; repaint only when the aim moved by a whole pixel. */
+  private aim(x: number, drop: number): void {
+    const ax = Math.round(x), ad = Math.max(0, Math.round(drop));
+    if (ax === this.aimX && ad === this.aimDrop) return;
+    this.aimX = ax;
+    this.aimDrop = ad;
+    this.drawTail();
   }
 
   /** Extra upward shift (px), set by the scene's bubble-overlap pass. */
@@ -226,6 +253,11 @@ export class ThoughtBubble {
       }
     }
 
+    if (this.autoHide > 0 && (this.state === 'visible' || this.state === 'fading-in')) {
+      this.autoHide -= dt;
+      if (this.autoHide <= 0) { this.autoHide = 0; this.startLinger(); }
+    }
+
     switch (this.state) {
       case 'fading-in': {
         this.fadeElapsed += dt;
@@ -270,14 +302,22 @@ export class ThoughtBubble {
     this.bg.fill({ color: FILL_COLOR });
     this.bg.stroke({ color: OUTLINE_COLOR, width: 1 });
 
-    // Thought-cloud tail: two shrinking puffs trailing down from the bubble's
-    // lower-left toward the head below — the cue that says "thinking", not "speech".
+    this.drawTail();
+  }
+
+  /** The thought-cloud tail: shrinking puffs trailing from the cloud's bottom edge to the
+   *  avatar's crown (the cue that says "thinking", not "speech"). It leaves the cloud as
+   *  near the avatar as the rounded corners allow, then runs straight at the head. */
+  private drawTail(): void {
     this.tail.clear();
-    const baseX = this.bgW * 0.32;
-    const puff = (cx: number, cy: number, r: number) => {
-      this.tail.circle(cx, cy, r).fill({ color: FILL_COLOR }).stroke({ color: OUTLINE_COLOR, width: 1 });
-    };
-    puff(baseX, this.bgH + 4, 3);
-    puff(baseX - 5, this.bgH + 9, 2);
+    const x = Number.isNaN(this.aimX) ? this.bgW * 0.5 : this.aimX;
+    const reach = Math.max(this.aimDrop - 2, 8);                       // stop just above the hair
+    const leave = Math.min(Math.max(x, CORNER_RADIUS + 4), this.bgW - CORNER_RADIUS - 4);
+    const n = Math.max(2, Math.min(5, Math.round(reach / 8)));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, r = n === 1 ? 2.4 : 3.4 - 1.8 * ((i - 1) / (n - 1));
+      this.tail.circle(leave + (x - leave) * t, this.bgH + reach * t - r * 0.5, r)
+        .fill({ color: FILL_COLOR }).stroke({ color: OUTLINE_COLOR, width: 1 });
+    }
   }
 }

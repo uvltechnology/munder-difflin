@@ -35,7 +35,7 @@ export function CharacterPicker({ value, onPick, accent, scale = 2, avatars: ava
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <Group title="Logica Team">
-        {LOGICA_AVATARS.map((avatar) => {
+        {LOGICA_AVATARS.filter((avatar) => avatar.id !== 'logica-setsuna').map((avatar) => {
           const id = customAvatarId(avatar.id);
           return (
             <Tile

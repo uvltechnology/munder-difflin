@@ -34,6 +34,7 @@ import {
   type HairArgs,
   type Facial,
   type Cloth,
+  type AvatarExtra,
   CUSTOM_PREFIX,
   isCustomAvatarId,
   migrateRecipe,
@@ -420,8 +421,7 @@ function drawFacial(buf: Buf, kind: Facial, color: RGB): void {
 // Clear prescription glasses (NOT sunglasses): a thin rim that frames each eye
 // without covering it. The lens interior keeps the eye/skin already drawn, plus
 // a small white glint so the lens reads as transparent glass.
-function drawGlasses(buf: Buf): void {
-  const frame: RGB = [60, 54, 62];
+function drawGlasses(buf: Buf, frame: RGB = [60, 54, 62]): void {
   const glint: RGB = [236, 240, 246];
   // Left lens rim around the eye at (5-6, 9): top, bottom, outer + inner edge.
   for (const x of [5, 6]) { set(buf, x, 8, frame); set(buf, x, 10, frame); }
@@ -601,7 +601,7 @@ function garmentCtx(r: AvatarRecipe): GarmentCtx {
 // legs. Head (rows 2-16) sits above; this draws rows 18-31.
 const SHOE: RGB = [44, 40, 48];
 
-function drawSceneLegs(buf: Buf, pants: RGB, phase: number): void {
+function drawSceneLegs(buf: Buf, pants: RGB, phase: number, shoe: RGB = SHOE): void {
   const [, base, sh] = shades(pants);
   // two legs cols 5-7 / 10-12, gap at 8-9
   for (const [lx0, lx1] of [[5, 7], [10, 12]] as const) {
@@ -610,8 +610,8 @@ function drawSceneLegs(buf: Buf, pants: RGB, phase: number): void {
   }
   // feet — lift one foot per walk phase for a simple gait
   const leftLow = phase !== 1, rightLow = phase !== 2;
-  rect(buf, 5, leftLow ? 31 : 30, 7, leftLow ? 31 : 30, SHOE);
-  rect(buf, 10, rightLow ? 31 : 30, 12, rightLow ? 31 : 30, SHOE);
+  rect(buf, 5, leftLow ? 31 : 30, 7, leftLow ? 31 : 30, shoe);
+  rect(buf, 10, rightLow ? 31 : 30, 12, rightLow ? 31 : 30, shoe);
 }
 
 function drawSceneTorso(buf: Buf, r: AvatarRecipe, back: boolean): void {
@@ -795,7 +795,144 @@ function drawHeadGroup(buf: Buf, r: AvatarRecipe): void {
   drawFace(buf, r);
   if (r.facial) drawFacial(buf, r.facial, r.hairc);
   HAIR_FNS[r.hair](buf, r.hairc, skinBase, r.hairargs ?? {});
-  if (r.glasses) drawGlasses(buf);
+  if (r.glasses) drawGlasses(buf, wears(r, 'purpleFrames') ? PURPLE_FRAME : undefined);
+  drawHeadExtras(buf, r, false);
+}
+
+// ─── extras (Logica cast) ────────────────────────────────────────────────────
+// Props that make a sprite recognisable at a glance and that the base recipe
+// has no vocabulary for. Opt-in per recipe (`extras`), so nothing else moves.
+const wears = (r: AvatarRecipe, e: AvatarExtra): boolean => !!r.extras?.includes(e);
+const PURPLE_FRAME: RGB = [122, 64, 176];
+const PURPLE_GEAR: RGB = [142, 98, 200], PURPLE_GEAR_HI: RGB = [190, 150, 236];
+const GEAR_DARK: RGB = [46, 48, 58], GEAR_HI: RGB = [112, 118, 132];
+
+/** Head-level props. `back` is the view from behind (no face, no mic). Drawn
+ *  after the hair so they sit on top of it. */
+function drawHeadExtras(buf: Buf, r: AvatarRecipe, back: boolean): void {
+  if (wears(r, 'headset')) {
+    // band over the crown, down both sides into ear cups; boom mic on the left
+    for (let x = 5; x <= 12; x++) if (alphaAt(buf, x, 2)) set(buf, x, 2, GEAR_HI);
+    for (const x of [3, 14]) {
+      for (let y = 4; y <= 7; y++) set(buf, x, y, GEAR_DARK);
+      for (let y = 8; y <= 11; y++) { set(buf, x, y, GEAR_DARK); set(buf, x + (x < 8 ? -1 : 1), y, GEAR_HI); }
+    }
+    if (!back) { set(buf, 3, 12, GEAR_DARK); set(buf, 4, 13, GEAR_DARK); set(buf, 5, 14, GEAR_DARK); set(buf, 6, 14, GEAR_HI); }
+  }
+  if (wears(r, 'scrunchie')) {
+    // a high ponytail: hair tuft above a purple tie (left of the crown from the front, centred from behind)
+    const [, hair] = shades(r.hairc);
+    const x0 = back ? 8 : 5;
+    rect(buf, x0, 0, x0 + 1, 1, hair);
+    rect(buf, x0, 2, x0 + 1, back ? 3 : 2, PURPLE_GEAR);
+    set(buf, x0, 2, PURPLE_GEAR_HI);
+  }
+  if (wears(r, 'ponytail')) {
+    // hair gathered high with a purple tie; the tail swings over the left shoulder from the front, hangs down the back from behind
+    const [hi, base, sh] = shades(r.hairc);
+    if (back) {
+      rect(buf, 8, 0, 9, 1, base);
+      rect(buf, 8, 2, 9, 3, PURPLE_GEAR); set(buf, 8, 2, PURPLE_GEAR_HI);
+      for (let y = 4; y <= 22; y++) {
+        rect(buf, 7, y, 10, y, base); set(buf, 10, y, sh);
+        if (y % 4 === 1) set(buf, 8, y, hi);
+      }
+      rect(buf, 8, 23, 9, 23, sh);
+    } else {
+      rect(buf, 4, 1, 5, 1, base);
+      rect(buf, 4, 2, 5, 2, PURPLE_GEAR); set(buf, 4, 2, PURPLE_GEAR_HI);
+      for (let y = 5; y <= 22; y++) {
+        const x0 = y < 9 ? 2 : 1;
+        rect(buf, x0, y, 3, y, base); set(buf, 3, y, sh);
+        if (y % 4 === 1) set(buf, x0, y, hi);
+      }
+      rect(buf, 1, 23, 2, 23, sh);
+    }
+  }
+  if (!back && wears(r, 'chinBeard')) {
+    // a goatee under the lip: sits on the chin rows so the mouth above it stays readable
+    const [, base, sh] = shades(r.hairc);
+    rect(buf, 8, 15, 9, 15, base); rect(buf, 8, 16, 9, 16, sh);
+    set(buf, 7, 16, sh, 140); set(buf, 10, 16, sh, 140);
+  }
+  if (!back && wears(r, 'pearls')) for (const x of [3, 14]) set(buf, x, 11, [244, 240, 234]);
+  if (!back && wears(r, 'hoops')) for (const x of [3, 14]) { set(buf, x, 11, [232, 184, 64]); set(buf, x, 12, [196, 142, 40]); }
+}
+
+/** Props worn on the torso, drawn after the clothing: headphones resting on the collar. */
+function drawBodyExtras(buf: Buf, r: AvatarRecipe, back: boolean, scene = false): void {
+  if (wears(r, 'headphonesNeck')) {
+    if (back) rect(buf, 6, 17, 11, 17, PURPLE_GEAR);
+    for (const x0 of [4, 12]) {
+      rect(buf, x0, 18, x0 + 1, 20, PURPLE_GEAR);
+      set(buf, x0, 18, PURPLE_GEAR_HI); set(buf, x0 + 1, 18, PURPLE_GEAR_HI);
+      set(buf, x0, 20, GEAR_DARK); set(buf, x0 + 1, 20, GEAR_DARK);
+    }
+  }
+  if (scene && !back) drawHeldProp(buf, r);
+}
+
+/** What the person is holding, from the roster illustration. Drawn beside the
+ *  torso (columns 15..17, or 0..2 on the left) after the clothing, so the arm
+ *  reads as gripping it. Front view of the walking figure only. */
+function drawHeldProp(buf: Buf, r: AvatarRecipe): void {
+  const skin = skinPal(r.skin).base;
+  const PAPER: RGB = [244, 240, 232], LINE: RGB = [140, 100, 200], TEAL: RGB = [60, 190, 170];
+  if (wears(r, 'clipboard') || wears(r, 'purpleClipboard')) {
+    const purple = wears(r, 'purpleClipboard');
+    rect(buf, 15, 20, 17, 26, purple ? [120, 70, 176] : [150, 104, 64]);
+    rect(buf, 16, 21, 17, 25, PAPER);
+    set(buf, 16, 20, [150, 152, 160]); set(buf, 17, 20, [150, 152, 160]);
+    if (purple) { set(buf, 16, 22, TEAL); set(buf, 16, 24, TEAL); set(buf, 17, 22, LINE); set(buf, 17, 24, LINE); }
+    else { set(buf, 16, 22, LINE); set(buf, 17, 22, LINE); set(buf, 16, 24, LINE); }
+    set(buf, 15, 24, skin);
+  }
+  if (wears(r, 'tablet') || wears(r, 'chartTablet')) {
+    rect(buf, 15, 20, 17, 25, [44, 46, 60]);
+    rect(buf, 16, 21, 17, 24, [240, 232, 214]);
+    if (wears(r, 'chartTablet')) { set(buf, 16, 24, TEAL); set(buf, 16, 23, TEAL); set(buf, 17, 24, LINE); set(buf, 17, 23, LINE); set(buf, 17, 22, LINE); }
+    else { set(buf, 16, 22, [226, 120, 150]); set(buf, 17, 23, [232, 176, 80]); }
+    set(buf, 15, 24, skin);
+  }
+  if (wears(r, 'papers')) {
+    rect(buf, 16, 20, 17, 21, [226, 222, 236]);
+    rect(buf, 15, 21, 17, 26, [240, 238, 244]);
+    rect(buf, 15, 21, 17, 21, LINE);
+    for (const y of [23, 25]) { set(buf, 16, y, [176, 150, 224]); set(buf, 17, y, [176, 150, 224]); }
+    set(buf, 15, 25, skin);
+  }
+  if (wears(r, 'magnifier')) {
+    for (const [x, y] of [[0, 19], [1, 19], [2, 19], [0, 20], [2, 20], [0, 21], [1, 21], [2, 21]] as const) set(buf, x, y, LINE);
+    set(buf, 1, 20, [196, 226, 244]);
+    set(buf, 1, 22, [110, 76, 170]); set(buf, 1, 23, [110, 76, 170]);
+    set(buf, 2, 24, skin);
+  }
+  if (wears(r, 'phone')) {
+    rect(buf, 15, 19, 16, 22, [160, 110, 214]);
+    set(buf, 16, 20, [232, 212, 250]); set(buf, 16, 21, [232, 212, 250]);
+    set(buf, 15, 23, skin);
+  }
+  if (wears(r, 'notebook')) {
+    rect(buf, 15, 20, 17, 26, [122, 66, 178]);
+    for (const y of [21, 23, 25]) set(buf, 15, y, PAPER);
+    set(buf, 17, 22, LINE); set(buf, 17, 24, LINE);
+    set(buf, 15, 26, skin);
+  }
+  if (wears(r, 'laptop')) {
+    rect(buf, 14, 23, 17, 25, [64, 60, 84]);
+    for (let x = 14; x <= 17; x++) set(buf, x, 23, [140, 100, 210]);
+    set(buf, 16, 24, TEAL); set(buf, 15, 24, TEAL);
+    set(buf, 14, 26, skin);
+  }
+  if (wears(r, 'swatches')) {
+    const cols: RGB[] = [[40, 170, 190], [170, 90, 210], [244, 176, 64]];
+    cols.forEach((c, i) => rect(buf, 15 + i, 20 + (i === 1 ? 0 : 1), 15 + i, 24, c));
+    set(buf, 15, 25, skin); set(buf, 16, 25, skin);
+  }
+  if (wears(r, 'thumbsUp')) {
+    rect(buf, 15, 22, 16, 23, skin);
+    set(buf, 16, 21, skin); set(buf, 16, 20, skin);
+  }
 }
 
 function defaultPants(r: AvatarRecipe): RGB {
@@ -815,6 +952,7 @@ function compose(r: AvatarRecipe, costume: Costume | null = null): Buf {
   collarNeck(buf, r.skin);
   drawHeadGroup(buf, r);
   art?.over?.(buf, c, false);
+  drawBodyExtras(buf, r, false);
   if (costume) paintCostume(pxFor(buf), costume, { T: 19, scene: false, back: false, r });
   outlinePass(buf);
   return buf;
@@ -829,11 +967,12 @@ function composeScene(r: AvatarRecipe, phase: number, back: boolean, costume: Co
   const art = GARMENT_ART[r.cloth];
   drawSceneTorso(buf, r, back);
   if (!back) art?.draw?.(buf, 18, c);
-  drawSceneLegs(buf, defaultPants(r), phase);
+  drawSceneLegs(buf, defaultPants(r), phase, r.shoes);
   art?.skirt?.(buf, c);
-  if (back) drawHeadBackAny(buf, r);
+  if (back) { drawHeadBackAny(buf, r); drawHeadExtras(buf, r, true); }
   else drawHeadGroup(buf, r);
   if (!back) art?.over?.(buf, c, true);
+  drawBodyExtras(buf, r, back, true);
   if (costume) paintCostume(pxFor(buf), costume, { T: 18, scene: true, back, r });
   outlinePass(buf);
   return buf;

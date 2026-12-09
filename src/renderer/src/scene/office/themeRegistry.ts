@@ -7,6 +7,7 @@
 // is fully generic and needs no change.
 
 import type { Texture } from 'pixi.js';
+import { LOGICA_ROOM_SPOTS, type RoomSpot } from './officeActivities';
 import { colors } from '@/design/tokens';
 import {
   CAST_BY_NAME,
@@ -76,6 +77,8 @@ export interface CoffeeConfig {
   sinkTile: Tile;
   sinkStand: Tile;
   maxCups: number;
+  /** Height of the counter top in px: the tray, sink and machine are drawn on it. */
+  lift: number;
 }
 
 /** Clickable prop anchors (tile coords). calendar → TRIGGERS, boards → TASKS,
@@ -84,6 +87,8 @@ export interface AnchorConfig {
   calendar: Tile;
   boards: Tile;
   clock: Tile;
+  /** The ASK ME board (tasks waiting on the human). */
+  ask: Tile;
 }
 
 /** Theme palette. `background` is the canvas clear color; `noteColors` are the
@@ -110,6 +115,9 @@ export interface ThemeConfig {
   tilesets: TilesetEntry[];
   /** Desk-claim order, by spawn-point name (seat 0 = god / desk-ceo). */
   primarySeatNames: string[];
+  /** A seat reserved for one character (the Office Manager's own room): nobody
+   *  else claims `seatName`, and that character takes it ahead of the pool. */
+  reservedSeat?: { seatName: string; character: string };
   /** Paired café table seats, in order. */
   cafeSeatNames: string[];
   /** Café standing spots: [spawn-point name, kind]. */
@@ -117,6 +125,7 @@ export interface ThemeConfig {
   coffee: CoffeeConfig;
   anchors: AnchorConfig;
   errandSpots: ErrandSpot[];
+  roomSpots?: readonly RoomSpot[];
   monitor: MonitorConfig;
   palette: PaletteConfig;
   cast: ThemeCast;
@@ -134,18 +143,23 @@ export const OFFICE_THEME: ThemeConfig = {
     { url: a5FloorsWallsUrl, firstgid: 513, image: 'a5', imagewidth: 256, imageheight: 512, tilewidth: 16, tileheight: 16, columns: 16, tilecount: 512 },
     { url: interiorsUrl, firstgid: 1025, image: 'interiors', imagewidth: 256, imageheight: 1424, tilewidth: 16, tileheight: 16, columns: 16, tilecount: 1424 },
   ],
-  primarySeatNames: ['desk-ceo', ...Array.from({ length: 11 }, (_, i) => `pc-${i + 1}`)],
+  primarySeatNames: ['desk-ceo', 'desk-manager', ...Array.from({ length: 11 }, (_, i) => `pc-${i + 1}`)],
+  reservedSeat: { seatName: 'desk-manager', character: 'custom:logica-office-manager' },
   cafeSeatNames: [],
   cafeStands: [],
   coffee: {
-    trayTile: { x: 49, y: 5 }, trayStand: { x: 49, y: 7 },
-    machineStand: { x: 48, y: 7 }, sinkTile: { x: 51, y: 5 },
-    sinkStand: { x: 51, y: 7 }, maxCups: 4,
+    // The pantry counter runs along the north wall (rows 1-2); everyone stands on row 3, facing it.
+    trayTile: { x: 48, y: 1 }, trayStand: { x: 48, y: 3 },
+    machineStand: { x: 50, y: 3 }, sinkTile: { x: 52, y: 1 },
+    sinkStand: { x: 52, y: 3 }, maxCups: 4, lift: 12,
   },
   anchors: {
-    calendar: { x: 3, y: 20 }, boards: { x: 5, y: 20 }, clock: { x: 2, y: 20 },
+    // Hung on the CEO office's north wall (row 19), left to right: sign, boards, then the
+    // clock stacked over the calendar. ASK ME hangs on the billiards wall.
+    calendar: { x: 11, y: 18 }, boards: { x: 5, y: 18 }, clock: { x: 11, y: 17 }, ask: { x: 2, y: 9 },
   },
   errandSpots: [],
+  roomSpots: LOGICA_ROOM_SPOTS,
   monitor: {
     offTopLeftGid: -1,
     onGids: [

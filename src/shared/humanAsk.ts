@@ -31,7 +31,7 @@ export function isDoneCard(card: { status?: unknown } | null | undefined): boole
  *  `"dismissedAt": true` closes nothing, so main and every view agree it is
  *  still open and an answer to it lands. */
 export function askClosed(e: HumanAskLike): boolean {
-  return (typeof e.a === 'string' && e.a !== '') || (typeof e.dismissedAt === 'string' && e.dismissedAt !== '');
+  return (typeof e.a === 'string' && !!e.a.trim()) || (typeof e.dismissedAt === 'string' && !!e.dismissedAt.trim());
 }
 
 /** The newest open ask on a card, or undefined. Scans from the end so the

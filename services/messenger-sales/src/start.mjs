@@ -1,0 +1,22 @@
+import { readFileSync,existsSync,mkdirSync,writeFileSync,chmodSync,lstatSync } from 'node:fs';
+import { resolve,join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { createSalesApp } from './server.mjs';
+
+process.umask(0o077);
+const dataDir=resolve(process.env.SALES_DATA_DIR||'./data');
+if(existsSync(dataDir)&&lstatSync(dataDir).isSymbolicLink())throw new Error('Data directory cannot be a symlink');
+mkdirSync(dataDir,{recursive:true,mode:0o700});chmodSync(dataDir,0o700);
+const tokenFile=join(dataDir,'admin-token');
+if(existsSync(tokenFile)&&lstatSync(tokenFile).isSymbolicLink())throw new Error('Admin credential cannot be a symlink');
+if(!existsSync(tokenFile))writeFileSync(tokenFile,randomBytes(32).toString('hex'),{mode:0o600,flag:'wx'});
+chmodSync(tokenFile,0o600);
+const adminToken=readFileSync(tokenFile,'utf8').trim();
+const origin=process.env.SALES_PUBLIC_ORIGIN;
+if(!origin)throw new Error('Set SALES_PUBLIC_ORIGIN to the intended HTTPS origin before starting');
+const port=Number(process.env.SALES_PORT||3120);if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid Sales listen port');
+const app=createSalesApp({dataDir,adminToken,origin});
+await app.listen(port);
+console.log('Logica Sales started on loopback port '+port+'; reply mode: '+app.config.get().mode+'. Check the protected inbox for connection readiness.');
+let stopping=false;
+for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{if(stopping)return;stopping=true;void app.close().then(()=>process.exit(0),()=>process.exit(1));setTimeout(()=>process.exit(1),25000).unref();});

@@ -1,0 +1,61 @@
+﻿{
+    "schemaVersion":  1,
+    "installedOn":  "2026-12-06",
+    "timezone":  "Asia/Manila",
+    "root":  "D:\\Logica Virtual Office\\video-production",
+    "upstreams":  {
+                      "i-hate-editing":  {
+                                             "repository":  "https://github.com/ranahaani/i-hate-editing",
+                                             "commit":  "a5add74b595f652e0da9577bbf8f6fc4b1d57457"
+                                         },
+                      "ffmpeg-skill":  {
+                                           "repository":  "https://github.com/kajisho5/ffmpeg-skill",
+                                           "commit":  "7d7c17b031631308c8a0aaefbd5b3e3211b62930",
+                                           "version":  "4.40.9",
+                                           "localPatch":  "resources/video-production/patches/ffmpeg-export-limited-range.patch",
+                                           "patchedExportSha256":  "bf7978d33624258747c57a3949ee4ddb641e4aa63a98f75545e034972476ba05"
+                                       },
+                      "remotion-skills":  {
+                                              "repository":  "https://github.com/remotion-dev/skills",
+                                              "commit":  "10b5cd071dbddba63e0cf14f651a0dea529eae53"
+                                          }
+                  },
+    "ffmpeg":  {
+                   "version":  "9.0",
+                   "directory":  "D:\\Logica Virtual Office\\video-production\\runtime\\ffmpeg-9.0\\bin",
+                   "originalDirectory":  "C:\\Users\\John Ronald\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0-full_build\\bin"
+               },
+    "remotion":  {
+                     "version":  "4.0.548",
+                     "project":  "remotion-studio",
+                     "testRenderProduction":  false
+                 },
+    "whisper":  {
+                    "version":  "1.8.2",
+                    "runtimeSource":  "https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2",
+                    "model":  "small multilingual",
+                    "modelPath":  "runtime/models/ggml-small.bin",
+                    "modelSha256":  "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+                    "zipSha256":  "ffad94bc6a3e00530cc53900b9b3fe921c13282e946b7189161fb4304b661a97"
+                },
+    "python":  {
+                   "version":  "3.14.4",
+                   "venv":  "runtime/python-env",
+                   "playwright":  "1.65.3",
+                   "pillow":  "13.0.0"
+               },
+    "policy":  {
+                   "preserveOriginals":  true,
+                   "paidVideoGeneration":  false,
+                   "adobeUpload":  false,
+                   "remoteGenerationProxy":  false,
+                   "automaticPublishing":  false,
+                   "ownerReviewRequired":  true
+               },
+    "skillExposure":  "shared office project and selected employee folders; no global user install",
+    "discovery":  {
+                      "claude":  "project skills and explicit capability catalog",
+                      "codex":  "native skills/list verified; ffmpeg-skill namespace is ffmpeg-skill:ffmpeg-skill",
+                      "gemini":  "explicit capability catalog; native project discovery is gated by existing folder trust, unchanged"
+                  }
+}

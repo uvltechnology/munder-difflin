@@ -31,6 +31,13 @@ import { currentSeason, subscribeSeason } from '@/design/season';
 import { planHalloween } from './seasonPlan';
 import { SeasonDecor } from './SeasonDecor';
 import { floorActionWord } from '@shared/floorActionWord';
+import { roleForHiveSpawn } from '@shared/agentRole';
+import { OfficeActivities, floorMode, officeSeatName } from './officeActivities';
+import { startOfficeActivitySession } from '@/store/officeActivity';
+import { retainWorkerPresence, useWorkerPresenceStore } from '@/store/workerPresence';
+import type { WorkerPresence } from '@shared/workerPresence';
+import { findPath } from './pathfinding';
+import { createBoardGameTable } from './BoardGameTable';
 import type { TFunction } from 'i18next';
 import { floorPaused, applyFloorPause, drawOnceWhilePaused, drawSettledWhilePaused, FLOOR_MAX_FPS } from './floorPause';
 
@@ -77,9 +84,11 @@ interface Runtime {
   waitTile: Tile;
   charName: string;
   prevStatus?: string;
+  prevMode?: string;
   prevAction?: string;
   prevCarrying?: string;
   prevPrompt?: string;
+  prevPresence?: WorkerPresence;
   brk?: CafeBreak;
   /** This desk's monitor overlay — lit while its agent is seated. */
   screen?: DeskScreen;
@@ -281,6 +290,8 @@ export function OfficeFloor() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    const activitySession = startOfficeActivitySession();
+    const releasePresence = retainWorkerPresence();
     while (host.firstChild) host.removeChild(host.firstChild);
 
     const mountId = ++mountIdRef.current;
@@ -349,15 +360,26 @@ export function OfficeFloor() {
 
       const floorProjection = new Container();
       const mapRenderer = new TiledMapRenderer(resolveThemeMap(theme), tilesetTextures);
+      const roomActivities = new OfficeActivities(theme.roomSpots ?? [], (from, to) => findPath(mapRenderer, from, to) !== null, Math.random, activitySession.publish);
       const mapWidth = mapRenderer.width * mapRenderer.tileSize;
       const mapHeight = mapRenderer.height * mapRenderer.tileSize;
       const projection = logicaProjection(mapHeight);
       floorProjection.setFromMatrix(projection);
       world.addChild(floorProjection);
-      floorProjection.addChild(mapRenderer.getContainer(), createLogicaFloorDecor());
+      const floorDecor = createLogicaFloorDecor(mapRenderer);
+      // Name tags and thought clouds ride above the room plates, so a plate (PLAYSTATION, MARKETING…) never covers one.
+      const labelLayer = new Container();
+      labelLayer.sortableChildren = true;
+      labelLayer.eventMode = 'none';
+      floorProjection.addChild(mapRenderer.getContainer(), floorDecor, labelLayer);
       const charLayer = mapRenderer.getCharacterContainer();
       const mapContainer = mapRenderer.getContainer();
-      mapContainer.addChildAt(createIsometricFurniture(mapRenderer), mapContainer.getChildIndex(charLayer));
+      // Floors sit under the characters; walls and furniture are pieces that depth-sort with them.
+      const logicaScene = createIsometricFurniture(mapRenderer);
+      mapContainer.addChildAt(logicaScene.floor, mapContainer.getChildIndex(charLayer));
+      for (const piece of logicaScene.pieces) charLayer.addChild(piece);
+      const boardGames = theme.roomSpots?.some(s => s.kind === 'boardgames') ? createBoardGameTable() : undefined;
+      if (boardGames) { logicaScene.floor.addChild(boardGames.floor); charLayer.addChild(boardGames.chairs, boardGames.table); }
       const tileCount = mapRenderer.getContainer().children.reduce(
         (n, c) => n + ((c as Container).children?.length ?? 0), 0);
       console.log(`[OfficeFloor] map ${mapRenderer.width}x${mapRenderer.height}, ${tileCount} tile sprites rendered`);
@@ -377,7 +399,7 @@ export function OfficeFloor() {
       calG.eventMode = 'static';
       calG.cursor = 'pointer';
       calG.position.set(theme.anchors.calendar.x * calTs + 8, theme.anchors.calendar.y * calTs + 5);
-      calG.zIndex = 3 * calTs;
+      calG.zIndex = (theme.anchors.calendar.y + 2) * calTs;   // in front of the wall it hangs on
       calG.on('pointertap', (ev) => {
         ev.stopPropagation();
         const st = useStore.getState();
@@ -446,12 +468,26 @@ export function OfficeFloor() {
       }
       if (waitTiles.length === 0) waitTiles.push(entrance);
 
-      // Seat 0 is desk-ceo — "Michael's room" — reserved for the god agent.
-      // All other workers claim seats from 1 onward.
+      // Seat 0 is desk-ceo — the CEO's room — reserved for the god agent.
+      // The theme may reserve one more seat for a single character (the Office
+      // Manager's own room). All other workers claim the rest from 1 onward.
       const GOD_SEAT = 0;
+      const reservedTile = theme.reservedSeat ? mapRenderer.getSpawnPoint(theme.reservedSeat.seatName) : undefined;
+      const RESERVED_SEAT = reservedTile
+        ? seatTiles.findIndex((t) => t.x === reservedTile.x && t.y === reservedTile.y)
+        : -1;
       const claimSeat = (agent: Agent): number | null => {
         if (agent.isGod) { seatClaims.add(GOD_SEAT); return GOD_SEAT; }
+        const roleSeat = officeSeatName({ ...agent, role: roleForHiveSpawn(agent) });
+        const roleTile = roleSeat ? mapRenderer.getSpawnPoint(roleSeat) : undefined;
+        const roleIndex = roleTile ? seatTiles.findIndex(t => t.x === roleTile.x && t.y === roleTile.y) : -1;
+        if (roleIndex > 0 && !seatClaims.has(roleIndex)) { seatClaims.add(roleIndex); return roleIndex; }
+        if (RESERVED_SEAT > 0 && agent.character === theme.reservedSeat?.character && !seatClaims.has(RESERVED_SEAT)) {
+          seatClaims.add(RESERVED_SEAT);
+          return RESERVED_SEAT;
+        }
         for (let i = 1; i < seatTiles.length; i++) {
+          if (i === RESERVED_SEAT) continue;
           if (!seatClaims.has(i)) { seatClaims.add(i); return i; }
         }
         return null;
@@ -519,13 +555,14 @@ export function OfficeFloor() {
       const SINK_TILE: Tile = theme.coffee.sinkTile;        // free counter top, right end
       const SINK_STAND: Tile = theme.coffee.sinkStand;
       const MAX_CUPS = theme.coffee.maxCups;
+      const COUNTER_LIFT = theme.coffee.lift;               // counter top height: fixtures are drawn on it
       let cleanCups = MAX_CUPS;
 
       const ts0 = mapRenderer.tileSize;
       const trayG = new Graphics();
       trayG.eventMode = 'none';
-      trayG.position.set(TRAY_TILE.x * ts0, TRAY_TILE.y * ts0);
-      trayG.zIndex = (TRAY_TILE.y + 1) * ts0;
+      trayG.position.set(TRAY_TILE.x * ts0, TRAY_TILE.y * ts0 - COUNTER_LIFT);
+      trayG.zIndex = (TRAY_TILE.y + 2) * ts0 + 1;
       charLayer.addChild(trayG);
       const drawTray = (): void => {
         trayG.clear();
@@ -538,8 +575,8 @@ export function OfficeFloor() {
 
       const sinkG = new Graphics();
       sinkG.eventMode = 'none';
-      sinkG.position.set(SINK_TILE.x * ts0, SINK_TILE.y * ts0);
-      sinkG.zIndex = (SINK_TILE.y + 1) * ts0;
+      sinkG.position.set(SINK_TILE.x * ts0, SINK_TILE.y * ts0 - COUNTER_LIFT);
+      sinkG.zIndex = (SINK_TILE.y + 2) * ts0 + 1;
       charLayer.addChild(sinkG);
       let sinkBusy = 0; // seconds of wash animation left
       const drawSink = (t: number): void => {
@@ -563,8 +600,9 @@ export function OfficeFloor() {
 
       const machineG = new Graphics(); // steam over the counter machine while brewing
       machineG.eventMode = 'none';
-      machineG.position.set(26 * ts0, 17 * ts0);
-      machineG.zIndex = 19 * ts0;
+      // The machine stands on the counter, two tiles north of where its user stands.
+      machineG.position.set(MACHINE_STAND.x * ts0, (MACHINE_STAND.y - 2) * ts0 - COUNTER_LIFT + 2);
+      machineG.zIndex = MACHINE_STAND.y * ts0 + 1;
       charLayer.addChild(machineG);
       let machineBusy = 0;
       const drawMachine = (t: number): void => {
@@ -1099,7 +1137,7 @@ export function OfficeFloor() {
       boardG.eventMode = 'static';
       boardG.cursor = 'pointer';
       boardG.position.set(BOARD_TILE.x * tsB + BOARD_CENTER_PAD, BOARD_TILE.y * tsB);
-      boardG.zIndex = (BOARD_TILE.y + 1) * tsB;
+      boardG.zIndex = (BOARD_TILE.y + 2) * tsB;   // in front of the wall it hangs on
       boardG.on('pointertap', (ev) => {
         ev.stopPropagation();
         const st = useStore.getState();
@@ -1153,7 +1191,7 @@ export function OfficeFloor() {
           if (!g) {
             g = new Graphics();
             g.eventMode = 'none';
-            g.position.set((desk.x - 1) * tsB + 3, (desk.y - 1) * tsB + 8);
+            g.position.set((desk.x - 1) * tsB + 3, desk.y * tsB - 30);   // on the desk top
             g.zIndex = desk.y * tsB - 1;
             charLayer.addChild(g);
             deskNoteG.set(t.assignee!, g);
@@ -1190,8 +1228,9 @@ export function OfficeFloor() {
       clockG.eventMode = 'static';
       clockG.cursor = 'pointer';
       clockG.position.set(theme.anchors.clock.x * ts0, theme.anchors.clock.y * ts0);
-      clockG.hitArea = { contains: (x: number, y: number) => x >= 0 && x <= 16 && y >= 0 && y <= 32 };
-      clockG.zIndex = 3 * ts0;
+      // The clock is a 16 px disc 8 px in and 5 px down from its anchor; the calendar sits right below it.
+      clockG.hitArea = { contains: (x: number, y: number) => x >= 8 && x <= 24 && y >= 5 && y <= 21 };
+      clockG.zIndex = (theme.anchors.clock.y + 2) * ts0;
       clockG.on('pointertap', (ev) => {
         ev.stopPropagation();
         window.close(); // intercepted by the main process while PTYs are alive
@@ -1207,8 +1246,8 @@ export function OfficeFloor() {
       const askG = new Graphics();
       askG.eventMode = 'static';
       askG.cursor = 'pointer';
-      askG.position.set(14 * tsB + 25, 10 * tsB);
-      askG.zIndex = 11 * tsB;
+      askG.position.set(theme.anchors.ask.x * tsB + 4, theme.anchors.ask.y * tsB + 12);
+      askG.zIndex = (theme.anchors.ask.y + 1) * tsB + 13;   // in front of the wall it hangs on
       askG.on('pointertap', (ev) => {
         ev.stopPropagation();
         const st = useStore.getState();
@@ -1264,9 +1303,9 @@ export function OfficeFloor() {
         stand: Tile;
         thought: string;
       }
-      const PIN_STAND: Tile = { x: 8, y: 11 };      // under the blockers board
-      const TAKE_STAND: Tile = { x: 9, y: 11 };     // under the todo board
-      const ARCHIVE_STAND: Tile = { x: 12, y: 11 }; // beside the archive table
+      const PIN_STAND: Tile = { x: BOARD_TILE.x + 2, y: BOARD_TILE.y + 3 };      // under the blockers board
+      const TAKE_STAND: Tile = { x: BOARD_TILE.x + 3, y: BOARD_TILE.y + 3 };     // under the todo board
+      const ARCHIVE_STAND: Tile = { x: BOARD_TILE.x + 6, y: BOARD_TILE.y + 3 };  // beside the archive table
       /** What the boards currently SHOW (lags the ledger while moves play). */
       let visualTasks = new Map<string, BoardTask>();
       const moveQueue: BoardMove[] = [];
@@ -1301,6 +1340,9 @@ export function OfficeFloor() {
       };
 
       const startMove = (mv: BoardMove): void => {
+        // On the Logica floor, room/work state owns movement. Update the board
+        // directly instead of dragging a sleeping/working person off their place.
+        if (theme.roomSpots?.length) { finishMove(mv, undefined); return; }
         const rt = runtimes.get(mv.actorId);
         if (!rt) { finishMove(mv, undefined); return; }
         busyActors.add(mv.actorId);
@@ -1493,6 +1535,7 @@ export function OfficeFloor() {
           glowColor: colors.accent[agent.accent] ?? hexToNumber(member.shirt),
           onClick: (id) => useStore.getState().select(id),
           bubbleArea: theme.art,
+          labelLayer,
         });
         character.show(charLayer);
         const rt: Runtime = { character, seatIndex, waitTile, charName };
@@ -1515,6 +1558,7 @@ export function OfficeFloor() {
       const removeCharacter = (id: string) => {
         const rt = runtimes.get(id);
         if (!rt) return;
+        roomActivities.remove(id);
         releaseBreak(rt);                // free any café seat it was holding
         releaseErrand(rt);               // and any idle errand it was running
         releaseRun(rt);                  // and any coffee run in progress
@@ -1538,7 +1582,12 @@ export function OfficeFloor() {
 
       // Map an agent's store state onto its on-floor character.
       const applyState = (agent: Agent, rt: Runtime, force = false) => {
+        const mode = floorMode(agent);
+        const presence = useWorkerPresenceStore.getState().byId[agent.id];
+        const keepAtDesk = presence?.keepAtDesk ?? true;
         const changed = force
+          || rt.prevPresence !== presence
+          || rt.prevMode !== mode
           || rt.prevStatus !== agent.status
           || rt.prevAction !== agent.action
           || rt.prevCarrying !== agent.carrying
@@ -1549,23 +1598,69 @@ export function OfficeFloor() {
         // after a SUBSTANTIAL busy stretch (see CHEER_MIN_BUSY_MS): an inbox
         // nudge or heartbeat reply that flips busy for a few seconds ends
         // quietly instead of "celebrating" every few minutes over nothing.
-        const wasBusy = rt.prevStatus === 'working' || rt.prevStatus === 'thinking' || rt.prevStatus === 'compacting';
-        const isBusy = agent.status === 'working' || agent.status === 'thinking' || agent.status === 'compacting';
+        const wasBusy = rt.prevMode === 'working' || rt.prevMode === 'thinking' || rt.prevMode === 'compacting';
+        const isBusy = mode === 'working' || mode === 'thinking' || mode === 'compacting';
         if (isBusy && !wasBusy) rt.busySince = Date.now();
         const finishedWork = !force && !agent.isGod
           && wasBusy && (agent.status === 'idle' || agent.status === 'success')
           && rt.busySince !== undefined && Date.now() - rt.busySince >= CHEER_MIN_BUSY_MS;
         if (!isBusy) rt.busySince = undefined;
         rt.prevStatus = agent.status;
+        rt.prevMode = mode;
         rt.prevAction = agent.action;
         rt.prevCarrying = agent.carrying;
         rt.prevPrompt = agent.lastPrompt;
+        rt.prevPresence = presence;
 
         const c = rt.character;
         c.setBaseAlpha(agent.status === 'ghost' ? 0.5 : 1);
 
+        if (theme.roomSpots?.length) {
+          if (rt.brk) releaseBreak(rt);
+          if (rt.err) releaseErrand(rt);
+          if (rt.run) releaseRun(rt);
+          if (roomActivities.sync(agent, c, { keepAtDesk })) return;
+        }
+
+        // Assignment glow expresses accountability, even while the AI is
+        // resource-paused. The process state remains untouched and actual
+        // crashes/waking keep their truthful captions and no focus glow.
+        if (keepAtDesk && mode !== 'ghost') {
+          if (rt.brk) releaseBreak(rt);
+          if (rt.err) releaseErrand(rt);
+          if (rt.run) releaseRun(rt);
+          c.setStatusGlyph(mode === 'blocked' ? 'blocked' : mode === 'looping' ? 'looping' : mode === 'compacting' ? 'compacting' : 'none');
+          c.sitAtDesk((!!presence?.assigned || ['working', 'thinking', 'compacting'].includes(mode)) && !['stopped', 'waking'].includes(mode));
+          if (mode === 'stopped') c.showThought(agent.exit?.verdict === 'crashed' ? 'Crashed · restart to continue' : 'Stopped · restart to continue');
+          else if (mode === 'waking') c.showThought('Waking · returning to desk');
+          else {
+            // What the agent is doing RIGHT NOW outranks the standing caption. A worker that is busy used to keep
+            // saying "At desk · ready for a task" over a desk where it was visibly working, because this branch
+            // ignored the live status. Only when it is genuinely idle does the standing caption apply.
+            const live = ({
+              working: () => activity(agent),
+              thinking: () => activity(agent),
+              waiting: () => activity(agent, t('office.activity.waiting')),
+              typing: () => activity(agent, t('office.activity.waiting')),
+              blocked: () => activity(agent, t('office.activity.needsYou')),
+              compacting: () => activity(agent, t('office.activity.compacting')),
+              looping: () => activity(agent, t('office.activity.looping'))
+            } as Record<string, (() => string) | undefined>)[mode];
+            const assigned = presence?.assigned ? `Assigned · ${presence.assignments[0]?.title ?? 'ongoing work'}` : '';
+            if (live) {
+              // A busy agent with nothing concrete yet shows its assignment, else the animated "…" (thinking).
+              const text = live();
+              c.showThought(text || assigned, text ? agent.carrying : undefined);
+            } else if (assigned) c.showThought(assigned);
+            // Nothing is happening, so this is a remark, not a permanent label: it fades instead of hanging over every
+            // idle desk at once (fourteen of them covered the floor).
+            else c.showThought('At desk · ready for a task', undefined, 6);
+          }
+          return;
+        }
+
         // The orchestrator keeps the reserved chair in every status.
-        if (agent.isGod) {
+        if (agent.isGod && !theme.roomSpots?.length) {
           if (rt.brk) releaseBreak(rt);
           if (rt.err) releaseErrand(rt);
           if (rt.run) releaseRun(rt);
@@ -1607,7 +1702,7 @@ export function OfficeFloor() {
         // A thought cloud above the head shows what the agent is doing RIGHT NOW
         // (its live `action`, e.g. "edit App.tsx"). Working → sit at the desk;
         // blocked → walk to the door and flash "!"; done/idle → wander.
-        switch (agent.status) {
+        switch (mode) {
           case 'working':
           case 'thinking':
             c.setStatusGlyph('none');
@@ -1615,12 +1710,23 @@ export function OfficeFloor() {
             c.showThought(activity(agent), agent.carrying);
             break;
           case 'waiting':
+          case 'typing':
             // Parked at the desk awaiting god / another agent — not actively
             // working (no focus glow) and NOT at the door (that's reserved for
             // agents that need the human).
             c.setStatusGlyph('none');
             c.sitAtDesk(false);
             c.showThought(activity(agent, t('office.activity.waiting')), agent.carrying);
+            break;
+          case 'waking':
+            c.setStatusGlyph('none');
+            c.sitAtDesk(false);
+            c.showThought('Waking · returning to desk');
+            break;
+          case 'stopped':
+            c.setStatusGlyph('none');
+            c.sitAtDesk(false);
+            c.showThought('Stopped · restart to continue');
             break;
           case 'blocked':
             c.setStatusGlyph('blocked');
@@ -1718,6 +1824,10 @@ export function OfficeFloor() {
         }
       });
       (app as any).__unsub = unsubscribe;
+      (app as any).__unsubPresence = useWorkerPresenceStore.subscribe(() => {
+        syncAgents();
+        drawOnceWhilePaused(app.ticker, pausedRef.current);
+      });
 
       // Fly an envelope from a sender's desk to each recipient when the hive
       // routes a message. Endpoints are snapshotted at spawn, so the paper flies
@@ -1869,18 +1979,24 @@ export function OfficeFloor() {
         const dt = ticker.deltaMS / 1000;
         camera.update(dt);
         decor?.update(dt);
-        // Thought clouds counter-scale against the camera so their text never
-        // renders below 1:1 screen size when the window/world shrinks.
+        // Thought clouds and name tags counter-scale against the camera so their text keeps
+        // one readable screen size at any zoom; room plates re-rasterise to match it (floorText.ts).
         const zoom = world.scale.x;
+        floorDecor.setZoom(zoom);
+        boardGames?.setZoom(zoom);
         for (const rt of runtimes.values()) {
           rt.character.setBubbleZoom(zoom);
           rt.character.update(dt);
         }
-        updateCafeteria(dt);
-        updateCoffeeRuns(dt);
-        updateErrands(dt);
-        updateBossAura(dt);
-        updateDeskLife(dt);
+        if (theme.roomSpots?.length) roomActivities.tick(dt);
+        else {
+          updateCafeteria(dt);
+          updateCoffeeRuns(dt);
+          updateErrands(dt);
+          updateBossAura(dt);
+          updateDeskLife(dt);
+        }
+        boardGames?.update(roomActivities.getBoardGame());
         updateBoardMoves(dt);
         resolveBubbleOverlaps();
         for (let i = envelopes.length - 1; i >= 0; i--) {
@@ -1964,12 +2080,15 @@ export function OfficeFloor() {
     });
 
     return () => {
+      activitySession.dispose();
+      releasePresence();
       mountIdRef.current++;
       const a = appRef.current;
       if (a) {
         (a as any).__glRecovery?.();
         (a as any).__resize?.disconnect?.();
         try { (a as any).__unsub?.(); } catch { /* noop */ }
+        try { (a as any).__unsubPresence?.(); } catch { /* noop */ }
         try { (a as any).__offMessage?.(); } catch { /* noop */ }
         try { clearInterval((a as any).__taskBoardPoll); } catch { /* noop */ }
       try { (a as any).__unsubAvatars?.(); } catch { /* noop */ }

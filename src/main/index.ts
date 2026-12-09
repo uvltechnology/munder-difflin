@@ -1,8 +1,9 @@
 // First, for its side effect: the office's data folder is registered before any
 // other module here is evaluated (src/core/paths.ts).
 import './electronPaths';
-import { AgentDemand } from '../core/agentDemand';
+import { AgentDemand, registryWithDemand } from '../core/agentDemand';
 import { localDemandAllowed } from '../shared/localDemand';
+import { aiExitHealth } from '../shared/aiHealth';
 import { joinCommandLine, tokenizeCommand } from '../shared/commandLine';
 import { commandWithModel } from '../shared/liveModel';
 import { officePaths } from '../core/paths';
@@ -10,11 +11,12 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, powerMonitor
 import { spawn } from 'node:child_process';
 import { rmSync, existsSync, readFileSync, readdirSync, statSync, cpSync, writeFileSync, unlinkSync, mkdirSync, renameSync, lstatSync, readlinkSync, symlinkSync, realpathSync } from 'node:fs';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
-import { join, resolve, sep, basename, dirname, isAbsolute } from 'node:path';
+import { join, resolve, sep, basename, dirname, isAbsolute, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { fileBackedMessage } from './submitMessageFile';
 import { PtyManager, type SpawnOptions } from './pty';
 import { createSpawnAgent, type AgentRun, type AgentSpawnOptions, type SpawnResult } from '../core/spawnAgent';
+import { agentWakePlan, type WakeCard } from '../core/agentWake';
 import { draftForTest } from '../core/integrationTest';
 import { setGitPrivateRoot } from '../core/gitSafe';
 import { writeFleet } from '../core/fleet';
@@ -29,6 +31,11 @@ import { readConfig, writeConfig, setAgentMcp, setAgentSkillOff, setAgentCodexMe
 import { asAttachWant, attachDialogOptions, attachName } from '../shared/attachDialog';
 import { listDir, readFileText, readFileBinary, writeFileText, statAbs, expandTilde, folderState, searchInRoot, makeDirIn, createFileIn, renameIn, safeResolve, type SearchOptions } from './fs';
 import { readToolsStatus } from './toolsStatus';
+import { listOfficeReportFiles, readOfficeReportFile } from './reportFiles';
+import { prepareTaskBagPdf } from './taskBagPdf';
+import { browserPostingKey, browserPostView, prepareBrowserPost, approveBrowserPost, browserPostApprovalValid, browserPostHandoff, browserPostAccountMatches, prepareDraft, postingMediaPath } from './browserPosting';
+import type { BrowserPostDraft } from '../shared/browserPosting';
+import { createPostingDeliveryJournal } from './postingDeliveryJournal';
 import type { UsageLimitsReadOptions } from '../shared/usageLimits';
 import { createContextTriggerTimer } from '../core/contextTriggerTimer';
 import { applyGraphicsModeAtStartup, appliedGraphicsMode, graphicsStatus, logGraphicsWhenKnown, watchGpuReports } from './graphics';
@@ -114,15 +121,26 @@ import { CostLedgerTotals } from './costLifetime';
 import { analytics, isRendererMessageSurface } from './analytics';
 import type { SpawnFailReason } from './analytics';
 import { IntegrationBroker } from './integrationBroker';
+import { createBrowserRuntime } from './browserRuntime';
+import { browserWorkerRequest } from './browserWorker';
+import { socialMcpDiscovery } from '../shared/socialDiscovery';
+import { BROWSER_PROVIDERS, SOCIAL_MCP, employeeBrowserProvider, isBrowserProvider, type BrowserProvider } from '../shared/browserSession';
+import { effectiveMcp } from '../shared/agentMcp';
+import { prepareTaskBagMemory } from './taskBagMemory';
+import type { TaskBagAction } from '../shared/taskBags';
 import { integrationList, type WebhookListInput } from '../shared/integrationList';
 import { integrationActivity, refusalGate } from './integrationActivity';
 import { BrokerGrants } from './brokerAccess';
 import { agentSecretsRoute } from './agentSecrets';
 import * as integrations from './integrations';
+import { SalesServerClient } from './salesServerClient';
+import {MarketingServerClient} from './marketingServerClient';
+import {marketingWorkerRequest} from './marketingWorker';
+import { SALES_ORIGIN } from '../shared/salesInbox';
 import { appKeyFilesIn } from './sealedStore';
 import { CUSTOM_SECRET_PREFIX, customSecretNames, customSecretRef, secretNameProblem } from '../shared/customSecrets';
 import { validateBaseUrl, buildAuthRequest, resolveUpstreamUrl, probePathFor, probeQueryFor, INTEGRATION_TEMPLATES } from '../shared/integrations';
-import { guardNavigation } from './navigationGuard';
+import { guardNavigation, isOwnPage } from './navigationGuard';
 import { debugSwitch, devRendererUrl, floorFoldersAllowed, floorRefusedWords, FLOOR_REFUSED_TITLE } from './packagedRoads';
 import { RosterStore } from './roster';
 import { buildWorkerLaunch, cloneBrief, cloneEngine, savedCardOf } from './workerLaunch';
@@ -520,6 +538,8 @@ const pendingCliSetup = new Map<string, { opts: AgentSpawnOptions; owner: Electr
  *  start the same agent again. `printMode` marks a run that answers once and
  *  exits (Copilot -p), whose clean exit is a finished task. */
 const agentRuns = new Map<string, AgentRun<Electron.WebContents>>();
+const aiLastWorking = new Map<string, number>();
+const aiSignInChecks = new Map<string, { at: number; result: Promise<import('./cliReadiness').SignInState> }>();
 /** A hive Codex start held because the project's own `.codex`
  *  folders are not allowed yet (codexLayers.ts), with the spawn to run and the
  *  folders main found. `codex:allowFolder` records them and runs it; a Stop
@@ -942,6 +962,7 @@ hive.setUsageLimits(() => usageLimits.read());
  *  itself prints no word the outcome reads). Any other hook only ends the reading, as before. */
 function loginPastOnHook(agentId: string | undefined, event?: string): true {
   const working = typeof event === 'string' && WORK_EVENTS.has(event);
+  if (working && agentId) aiLastWorking.set(agentId, Date.now());
   if (agentId) for (const [pty, a] of ptyToAgent) if (a === agentId) { if (working) loginWatcher.agentWorking(pty); else loginWatcher.pastLogin(pty); }
   return true;
 }
@@ -1344,7 +1365,31 @@ const engineModels = createEngineModels({
     ? checkSignedIn(provider, ptyManager.commandPath(program) ?? program, ptyManager.childEnv(), homedir())
     : Promise.resolve('unknown'))
 });
+const browserRuntime = createBrowserRuntime({ dataDir: app.getPath('userData'), appPath: app.getAppPath(), node: () => ptyManager.commandPath('node') ?? process.execPath, root: () => readConfig().harnessHome ?? null });
+const browserWorkerChecks = new Map<string, string>();
+const browserAllowed = (id: string, provider: BrowserProvider) => {
+  if (!employeeBrowserProvider(provider)) return false;
+  const agent = hive.registry().agents[id];
+  if (!agent || agent.archived) return false;
+  const cfg = readConfig();
+  return effectiveMcp(cfg.mcpDefaults, cfg.agentMcp, id)[SOCIAL_MCP[provider].id]?.enabled === true;
+};
+function browserStatus() {
+  const status = browserRuntime.status();
+  const lichty = Object.values(hive.registry().agents).filter(a => a.name.toLowerCase() === 'lichty' && !a.archived);
+  const worker = lichty.length === 1 ? lichty[0] : undefined;
+  const providers = worker ? Object.fromEntries(BROWSER_PROVIDERS.map(p => [p, { granted: browserAllowed(worker.id, p), ...(status.state === 'connected' ? { checkedAt: browserWorkerChecks.get(worker.id + ':' + p) } : {}) }])) : undefined;
+  return { ...status, autoReconnect: browserRuntime.automatic(), ...(worker ? { worker: { name: worker.name, granted: BROWSER_PROVIDERS.some(p => browserAllowed(worker.id, p)), providers } } : {}) };
+}
+const isMarketingPublisher=(id:string)=>{const matches=Object.values(hive.registry().agents).filter(a=>!a.archived&&a.name.toLowerCase()==='lichty');return matches.length===1&&matches[0].id===id;};
 const integrationBroker = new IntegrationBroker({
+  marketing:(workerId,action,body)=>marketingWorkerRequest(ptyToAgent.get(workerId)??workerId,action,body,{client:marketingClient,office:()=>{const root=hive.root();if(!root)throw new Error('Open an office first');return dirname(root);},isPublisher:isMarketingPublisher,status:async()=>{try{return {source:'Logica server - Meta and TikTok APIs',...await marketingClient.status()};}catch{const status=await salesClient.status();return {source:'Logica server - Meta and TikTok APIs',meta:status.meta??null,scopes:[],postingTool:'Pair Marketing separately in Lichty → Marketing. Sales read-only access cannot publish.'};}}}),
+  socialStatus: () => socialMcpDiscovery(browserRuntime.status(), Object.values(hive.registry().agents).map(a => ({ id: a.id, name: a.name, archived: a.archived, engine: a.provider, sessionRunning: !!ptyForAgent(a.id) })), browserAllowed, isMarketingPublisher),
+  browser: (workerId, body) => browserWorkerRequest(ptyToAgent.get(workerId) ?? workerId, body, { session: {
+    status: browserRuntime.status, tools: () => browserRuntime.session.tools(),
+    callForProvider: (...args) => browserRuntime.session.callForProvider(...args),
+    checkAccount: (...args) => browserRuntime.session.checkAccount(...args)
+  }, allowed: browserAllowed, checked: (id, provider) => browserWorkerChecks.set(id + ':' + provider, new Date().toISOString()) }),
   getRecord: integrations.getRecord,
   // 0.5.8: GET /integrations names the webhooks that bring messages in.
   webhooks: webhookListNow,
@@ -1458,6 +1503,7 @@ function teardownPty(id: string, reason: TeardownReason): void {
   // 1) Archive the agent — retained + flagged; only live-PTY agents are active.
   const agentId = ptyToAgent.get(id);
   if (agentId) {
+    hookServer.proof.clearModelTurn(agentId);
     ptyToAgent.delete(id);
     // Only an ending of its own is kept for a reload; any other ending is a person's or a restart.
     if (reason !== 'exit') endedAgents.delete(agentId);
@@ -4208,7 +4254,7 @@ if (gotInstanceLock) {
 const WINDOW_BAR_HEIGHT = 38;
 function windowFrame(): Pick<Electron.BrowserWindowConstructorOptions, 'titleBarStyle' | 'titleBarOverlay'> {
   if (process.platform === 'darwin') return { titleBarStyle: 'hiddenInset' };
-  return { titleBarStyle: 'hidden', titleBarOverlay: { color: '#FFFDF5', symbolColor: '#3D2E4A', height: WINDOW_BAR_HEIGHT } };
+  return { titleBarStyle: 'hidden', titleBarOverlay: { color: '#FBF9FF', symbolColor: '#44336B', height: WINDOW_BAR_HEIGHT } };
 }
 /** Off the Mac, the menu row is never drawn (a Linux window would draw it under the hidden title bar); the menu
  *  stays the application's, so its shortcuts still work, and opens from our bar. */
@@ -4235,7 +4281,7 @@ function createWindow(opts: { floor?: boolean } = {}): BrowserWindow {
     minWidth: MIN_WIN.width,
     minHeight: MIN_WIN.height,
     title: officeTitle(),
-    backgroundColor: '#FFF8E7',
+    backgroundColor: '#F4F0FB',
     ...windowFrame(),
     show: process.platform === 'win32',
     webPreferences: {
@@ -4634,17 +4680,9 @@ const agentDemand = new AgentDemand({
     const snap = roster.read();
     const card = [...(snap?.agents ?? []), ...(snap?.restorable ?? [])]
       .find((r) => !!r && typeof r === 'object' && (r as { id?: string }).id === id) as
-      { command?: string; cwd?: string; worktreePath?: string; model?: string; ptyId?: string } | undefined;
-    const provider = inferAgentProvider(card?.command, a.provider);
-    const fallback = buildWorkerLaunch({ requestProvider: provider, defaultCommand: readConfig().defaultCommand, autoMode: !!readConfig().autoMode });
-    const command = commandWithModel(card?.command ?? (a.isGod ? readConfig().godCommand : undefined) ?? fallback.command, card?.model ?? (a.isGod ? readConfig().godModel : undefined), provider);
-    const [bin, ...args] = tokenizeCommand(command ?? '');
-    if (!saved && !bin) throw new Error(`${id}: no saved start command`);
-    const opts: AgentSpawnOptions = saved ? { ...saved, resume: true, isolate: false } : {
-      id: card?.ptyId ?? `pty-${id}`, cwd: card?.worktreePath && existsSync(card.worktreePath) ? card.worktreePath : card?.cwd ?? a.cwd,
-      command: bin, args, provider, hive: a, cols: 120, rows: 32, resume: true, isolate: false
-    };
-    const recipeCommand = saved ? joinCommandLine([saved.command, ...(saved.args ?? [])]) : command;
+      WakeCard | undefined;
+    const { options: opts, recipeCommand } = agentWakePlan({ agent: a, card, saved, config: readConfig(), exists: existsSync });
+    const provider = opts.provider;
     liveWebContents()?.send(`pty:relaunch:${opts.id}`);
     const result = await spawnAgentCore(opts, liveWebContents());
     if (!result.ok) throw new Error(result.error ?? `${id} could not start`);
@@ -4899,7 +4937,15 @@ ipcMain.handle('pty:kill', (_evt, id: string, why?: unknown) => {
   endCodexHold(id);
   return res;
 });
-ipcMain.handle('pty:list', () => ptyManager.list());
+ipcMain.handle('pty:list', () => ptyManager.list().map(p => {
+  const agentId = ptyToAgent.get(p.id);
+  return {
+    ...p,
+    // Recover Chat from the same native-question lifecycle that holds queue
+    // delivery, including plan approval and unrelated background tool events.
+    questionOpen: !!agentId && workerWake.waitsOnPerson(agentId)
+  };
+}));
 /** How each agent that ended on its own in this run ended, for a window
  *  that reloaded. One with a live terminal again is left out. */
 ipcMain.handle('hive:endedAgents', () => {
@@ -4932,8 +4978,10 @@ const ptySubmitter = new PtySubmitter({
     return r && 'file' in r ? statSync(r.file).mtimeMs : null;
   },
   began: (req) => { ptyManager.sendToOwner(req.ptyId, 'pty:began', { ptyId: req.ptyId }); },
-  // Claude only: another engine's file has no turns of this shape.
+  // Gemini reports actual turn boundaries through its normalized hooks; its
+  // transcript's function responses and renderer silence cannot mark it idle.
   turnOpen: (agentId, since) => {
+    if (agentId && hive.registry().agents[agentId]?.provider === 'gemini') return hookServer.proof.modelTurnOpen(agentId, since);
     const r = agentId ? historyService.resolve(agentId) : null;
     if (!r || !('file' in r) || r.provider !== 'claude') return false;
     const read = sessionTurnRead(r.file, since);
@@ -5367,6 +5415,72 @@ function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
 ipcMain.handle('config:setAgentMcp', (evt, agentId: unknown, mcpId: unknown, enabled: unknown) => {
   return setAgentMcp(agentId, mcpId, enabled);
 });
+const browserOwner = (evt: Electron.IpcMainInvokeEvent) => {
+  if (![...allWindows].some(w => !w.isDestroyed() && w.webContents === evt.sender && evt.senderFrame === w.webContents.mainFrame)
+    || !evt.senderFrame || !isOwnPage(evt.senderFrame.url, { rendererUrl, rendererDir: join(__dirname, '../renderer') })) throw new Error('Office window required');
+};
+const salesSecretRef='app:messenger-sales:'+SALES_ORIGIN;
+const salesClient=new SalesServerClient({get:()=>integrations.getSecret(salesSecretRef,{kind:'app'}),set:value=>{const r=integrations.setSecret(salesSecretRef,{kind:'app'},value);if(!r.ok)throw new Error('Could not encrypt the Sales connection on this computer');},clear:()=>integrations.deleteSecret(salesSecretRef)});
+const marketingSecretRef='app:marketing-server:'+SALES_ORIGIN;
+const marketingClient=new MarketingServerClient({get:()=>integrations.getSecret(marketingSecretRef,{kind:'app'}),set:value=>{const r=integrations.setSecret(marketingSecretRef,{kind:'app'},value);if(!r.ok)throw new Error('Could not encrypt Marketing connection');},clear:()=>integrations.deleteSecret(marketingSecretRef)});
+ipcMain.handle('marketing:pair',(evt,code:unknown)=>{browserOwner(evt);return marketingClient.pair(code);});
+ipcMain.handle('marketing:disconnect',evt=>{browserOwner(evt);return marketingClient.disconnect();});
+ipcMain.handle('marketing:status',evt=>{browserOwner(evt);return marketingClient.status();});
+ipcMain.handle('marketing:list',(evt,offset=0)=>{browserOwner(evt);return marketingClient.list(offset);});
+ipcMain.handle('marketing:save',(evt,id:unknown,revision:unknown,pkg:any)=>{browserOwner(evt);return marketingClient.save(id,revision,pkg);});
+ipcMain.handle('marketing:approve',(evt,id:unknown,revision:unknown,hash:unknown)=>{browserOwner(evt);return marketingClient.approve(id,revision,hash);});
+ipcMain.handle('marketing:cancel',(evt,id:unknown,revision:unknown)=>{browserOwner(evt);return marketingClient.cancel(id,revision);});
+ipcMain.handle('marketing:reconcile',(evt,id:unknown,revision:unknown)=>{browserOwner(evt);return marketingClient.reconcile(id,revision);});
+ipcMain.handle('marketing:upload',(evt,bytes:unknown,mime:unknown)=>{browserOwner(evt);return marketingClient.upload(bytes,mime);});
+ipcMain.handle('marketing:preview',(evt,id:unknown)=>{browserOwner(evt);return marketingClient.preview(id);});
+ipcMain.handle('sales:pair',(evt,code:unknown)=>{browserOwner(evt);return salesClient.pair(code);});
+ipcMain.handle('sales:disconnect',evt=>{browserOwner(evt);return salesClient.disconnect();});
+ipcMain.handle('sales:status',evt=>{browserOwner(evt);return salesClient.status();});
+ipcMain.handle('sales:queue',(evt,role:unknown,cursor:unknown)=>{browserOwner(evt);return salesClient.queue(role,cursor);});
+ipcMain.handle('sales:detail',(evt,role:unknown,id:unknown,before:unknown)=>{browserOwner(evt);return salesClient.detail(role,id,before);});
+ipcMain.handle('sales:seen',(evt,role:unknown,id:unknown,seq:unknown)=>{browserOwner(evt);return salesClient.markSeen(role,id,seq);});
+ipcMain.handle('browser:status', evt => { browserOwner(evt); return browserStatus(); });
+ipcMain.handle('browser:rememberConnection', evt => {
+  browserOwner(evt); throw new Error('Logica now uses its own saved browser session. Open Logica browser to sign in; no extension key is needed.');
+});
+ipcMain.handle('browser:connect', async (evt, profile: unknown) => {
+  browserOwner(evt);
+  browserWorkerChecks.clear(); await browserRuntime.connect(typeof profile === 'string' ? profile : 'Default'); return browserStatus();
+});
+ipcMain.handle('browser:providerConnect', async (evt, provider: unknown, profile: unknown) => {
+  browserOwner(evt);
+  if (!isBrowserProvider(provider) || profile !== 'Default') throw new Error('Choose a platform in the Logica browser.');
+  const lichty = Object.values(hive.registry().agents).filter(a => a.name.toLowerCase() === 'lichty' && !a.archived);
+  if (lichty.length !== 1) throw new Error('A single active Lichty employee is required.');
+  setAgentMcp(lichty[0].id, SOCIAL_MCP[provider].id, true);
+  return browserStatus();
+});
+ipcMain.handle('browser:open', async (evt, provider: unknown) => {
+  browserOwner(evt);
+  if (provider !== undefined && !isBrowserProvider(provider)) throw new Error('Choose a social platform.');
+  browserWorkerChecks.clear(); await browserRuntime.open(provider); return browserStatus();
+});
+ipcMain.handle('browser:background', async evt => {
+  browserOwner(evt); browserWorkerChecks.clear(); await browserRuntime.background(); return browserStatus();
+});
+ipcMain.handle('browser:cancelPending', async (evt, revision: unknown) => {
+  browserOwner(evt);
+  if (typeof revision !== 'string' || !revision || revision.length > 200) throw new Error('The browser prompt changed. Refresh its current status before cancelling.');
+  browserWorkerChecks.clear(); await browserRuntime.cancelPending(revision); return browserStatus();
+});
+ipcMain.handle('browser:providerDisconnect', (evt, provider: unknown) => {
+  browserOwner(evt);
+  if (!isBrowserProvider(provider)) throw new Error('Unknown platform.');
+  const lichty = Object.values(hive.registry().agents).filter(a => a.name.toLowerCase() === 'lichty' && !a.archived);
+  if (lichty.length !== 1) throw new Error('A single active Lichty employee is required.');
+  setAgentMcp(lichty[0].id, SOCIAL_MCP[provider].id, false);
+  browserWorkerChecks.delete(lichty[0].id + ':' + provider);
+  browserRuntime.session.forgetAccount(provider);
+  return browserStatus();
+});
+ipcMain.handle('browser:check', async evt => { browserOwner(evt); await browserRuntime.session.check(); return browserStatus(); });
+ipcMain.handle('browser:disconnect', async evt => { browserOwner(evt); browserWorkerChecks.clear(); await browserRuntime.disconnect(); return browserStatus(); });
+ipcMain.handle('browser:account', async (evt, provider: BrowserProvider) => { browserOwner(evt); if (browserRuntime.status().visible) throw new Error('Choose Use in background after signing in, then check the account.'); await browserRuntime.session.checkAccount(provider); return browserStatus(); });
 // 0.5.6: one skill turned off or back on for one agent (shared/agentSkills.ts).
 ipcMain.handle('config:setAgentSkillOff', (evt, agentId: unknown, skill: unknown, off: unknown) => {
   return setAgentSkillOff(agentId, skill, off);
@@ -5430,6 +5544,9 @@ ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
 
   const ensured = ensureHarnessHome(newHome);
   if (!ensured.ok) return ensured;
+
+  // Refuse a busy browser before stopping other services or changing roots.
+  await browserRuntime.close(); browserWorkerChecks.clear();
 
   // Tear down everything bound to the OLD root before copying, so nothing writes
   // mid-copy — a live git commit into hive/.git would otherwise be copied as a
@@ -5557,7 +5674,26 @@ ipcMain.on('config:homeSync', (evt) => { evt.returnValue = readConfig().harnessH
 ipcMain.handle('roster:write', (_evt, snap: unknown) => roster.write(snap));
 // ─── IPC: hive, control, memory, files and git (this computer) ──────────────
 // Every core call is answered here, by this computer's own hive and stores.
-ipcMain.handle('hive:registry', () => hive.registry());
+ipcMain.handle('hive:registry', () => registryWithDemand(hive.registry(), id => agentDemand.starting(id)));
+ipcMain.handle('ai:agentHealth', async evt => {
+  browserOwner(evt); const root=readConfig().harnessHome;
+  const agents=await Promise.all(Object.values(hive.registry().agents).filter(a=>!a.archived).map(async a=>{
+    const provider=a.provider??'claude', pty=ptyForAgent(a.id)??(a.isGod?'pty-god':'pty-'+a.id),run=agentRuns.get(pty);
+    const command=run?.opts.command??commandForExplicitProvider(provider,readConfig().defaultCommand),program=tokenizeCommand(command)[0]??command;
+    const bin=ptyManager.commandPath(program),at=Date.now();
+    const answer=(state:'ready'|'error'|'unknown',detail:string,checkedAt=at)=>[a.id,{state,detail,checkedAt}] as const;
+    if(!bin)return answer('error','AI engine was not found. Open the terminal to repair its installation.');
+    if(pendingCliMissing.has(pty)||pendingCliSetup.has(pty))return answer('error','AI startup or sign-in needs attention. Open this agent’s terminal.');
+    const exitHealth=aiExitHealth(endedAgents.get(a.id)?.exitCode,!!ptyManager.info(pty),at);if(exitHealth)return [a.id,exitHealth] as const;
+    const working=aiLastWorking.get(a.id);if(working&&at-working<60000)return answer('ready','This agent’s AI reported successful activity.',working);
+    if(!hasSignInCheck(provider))return answer('unknown','Engine installed; a successful response from this agent has not been verified. A saved key alone is not proof.');
+    const env=ptyManager.childEnv(run?.opts.env), key=createHash('sha256').update(JSON.stringify([root,provider,bin,env.CODEX_HOME,env.CLAUDE_CONFIG_DIR])).digest('hex');
+    let check=aiSignInChecks.get(key);if(!check||at-check.at>60000){check={at,result:checkSignedIn(provider,bin,env,run?.opts.cwd??root??homedir())};aiSignInChecks.set(key,check);}
+    const signedIn=await check.result;
+    return answer(signedIn==='signed-in'?'ready':signedIn==='signed-out'?'error':'unknown',signedIn==='signed-in'?'Engine installed and its own sign-in check passed. Model response is checked when work runs.':signedIn==='signed-out'?'Sign in to this AI engine in its terminal.':'The AI sign-in check could not be verified. Open its terminal.',check.at);
+  }));
+  if(root!==readConfig().harnessHome)throw new Error('Office changed');return {agents:Object.fromEntries(agents)};
+});
 ipcMain.handle('hive:renameAgent', (_evt, id: unknown, name: unknown) => {
   if (typeof id !== 'string' || typeof name !== 'string') return { ok: false, error: 'Invalid rename request' };
   return hive.renameAgent(id, name);
@@ -5578,6 +5714,133 @@ ipcMain.handle('hive:tasksArchive', () => hive.tasksArchive());
 ipcMain.handle('hive:log', (_evt, n: unknown) => hive.logTail(typeof n === 'number' ? n : 200));
 ipcMain.handle('hive:memory', (_evt, id: unknown) => (typeof id === 'string' ? hive.memory(id) : ''));
 ipcMain.handle('hive:inbox', (_evt, id: unknown) => (typeof id === 'string' ? hive.inbox(id) : []));
+ipcMain.handle('hive:officeWorkflow', () => hive.officeWorkflowSnapshot());
+const postingKey = () => browserPostingKey(join(app.getPath('userData'), 'posting-approval-key.enc'));
+const postingDeliveries = createPostingDeliveryJournal(join(app.getPath('userData'), 'posting-deliveries.json'), postingKey);
+const postingSnapshot = () => {
+  const snapshot = hive.taskBagsSnapshot();
+  return { ...snapshot, bags: snapshot.bags.map(b => {
+    const raw = hive.taskBagPosting(b.id) as any, nonce = raw?.approval?.nonce;
+    const consumed = typeof nonce === 'string' && /^[a-f0-9]{32}$/.test(nonce) ? postingDeliveries.get(snapshot.root, b.id, nonce) : undefined;
+    return { ...b, posting: browserPostView(snapshot.root, b.id, raw, postingKey, consumed) };
+  }) };
+};
+const postingContext = (root: unknown, id: unknown, revision?: unknown) => {
+  const snapshot = postingSnapshot(), bag = snapshot.bags.find(b => b.id === id);
+  if (typeof root !== 'string' || root !== snapshot.root || !bag || bag.archived || typeof id !== 'string' || (revision !== undefined && revision !== bag.revision)) throw new Error('Task or office changed. Review the active task again.');
+  const task = ((hive.tasks() as { tasks?: any[] }).tasks ?? []).find(t => t.id === id);
+  if (!task) throw new Error('Active main task is missing.');
+  return { snapshot, bag, task };
+};
+ipcMain.handle('hive:taskBags', evt => { browserOwner(evt); return postingSnapshot(); });
+ipcMain.handle('hive:postingPick', async (evt, root: unknown, id: unknown) => {
+  browserOwner(evt); postingContext(root, id);
+  const result = await dialog.showOpenDialog({ title: 'Choose posting media (inside the office folder)', defaultPath: root as string, properties: ['openFile', 'multiSelections'], filters: [{ name: 'Images and videos', extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'm4v', 'webm'] }] });
+  postingContext(root, id);
+  if (result.canceled) return [];
+  if (result.filePaths.length > 10) throw new Error('Choose at most 10 media files.');
+  let total = 0;
+  return result.filePaths.map(file => { const rel = relative(root as string, file); total += statSync(postingMediaPath(root as string, rel)).size; if (total > 64 * 1024 * 1024) throw new Error('Keep the whole posting package under 64 MB.'); return rel.replace(/\\/g, '/'); });
+});
+ipcMain.handle('hive:postingPreview', async (evt, root: unknown, id: unknown, rel: string) => {
+  browserOwner(evt); postingContext(root, id); postingMediaPath(root as string, rel);
+  if (!/\.(png|jpe?g|webp|mp4|mov|m4v|webm)$/i.test(rel)) throw new Error('Choose image or video media.');
+  const result = await readFileBinary(root as string, rel, 64 * 1024 * 1024); postingContext(root, id);
+  return result.ok ? { ...result, sha256: createHash('sha256').update(result.bytes).digest('hex') } : result;
+});
+ipcMain.handle('hive:postingSave', (evt, root: unknown, id: string, revision: string, input: BrowserPostDraft, approve: boolean, reviewedMedia: Record<string, string>) => {
+  browserOwner(evt); const { bag, task } = postingContext(root, id, revision);
+  const priorNonce = task.browserPosting?.approval?.nonce;
+  if (task.browserPosting?.approval?.handoff || typeof priorNonce === 'string' && /^[a-f0-9]{32}$/.test(priorNonce) && postingDeliveries.get(root as string, id, priorNonce) || ['assigned', 'handoff-uncertain'].includes(bag.posting?.state ?? '')) throw new Error('This package was already handed off. Check its reports before another posting request.');
+  const pack = prepareBrowserPost(root as string, input, !approve), draft = prepareDraft(pack);
+  if (approve) {
+    if (pack.media.some(f => reviewedMedia?.[f.rel] !== f.sha256)) throw new Error('Media changed or its preview is unavailable. Refresh previews and review the exact files again.');
+    if (bag.state !== 'done') throw new Error('Resolve owner questions and finish verifier review before approving a post.');
+    if (pack.timing !== 'now' && Date.parse(pack.timing) <= Date.now()) throw new Error('Choose a future Asia/Manila time.');
+    const status = browserStatus(); if (status.state !== 'connected' || status.visible) throw new Error('Connect the Logica browser in background mode and check the selected accounts before approving this package.');
+    for (const p of pack.platforms) {
+      const account = status.accounts[p], checked = Date.parse(account.checkedAt ?? '');
+      if (!status.worker?.providers?.[p]?.granted || !(account.state === 'signed-in' || account.state === 'unknown' && account.stale) || !browserPostAccountMatches(p, account, pack) || !Number.isFinite(checked) || checked > Date.now() + 5000 || Date.now() - checked > 15 * 60000) throw new Error('Check the selected accounts and Lichty access again before approval.');
+    }
+  }
+  hive.setTaskBagPosting(id, revision, { draft, ...(approve ? { approval: approveBrowserPost(root as string, id, pack, postingKey(), new Date().toISOString()) } : {}) });
+  return postingSnapshot();
+});
+ipcMain.handle('hive:postingAssign', (evt, root: unknown, id: string, revision: string) => {
+  browserOwner(evt); const { bag, task } = postingContext(root, id, revision), raw = task.browserPosting;
+  if (bag.state !== 'done' || bag.posting?.state !== 'approved' || raw?.approval?.handoff || !browserPostApprovalValid(root as string, id, raw?.approval, postingKey())) throw new Error('Review and approve this exact package before assigning it. An existing delivery must be checked before any retry.');
+  if (raw.approval.package.timing !== 'now' && Date.parse(raw.approval.package.timing) <= Date.now()) throw new Error('The approved time has passed. Review a new time.');
+  const registry = hive.registry(), lichty = Object.values(registry.agents).find(a => !a.archived && a.name?.toLowerCase() === 'lichty');
+  if (!lichty || lichty.provider !== 'gemini' || !registry.godId || !hive.enabled()) throw new Error('Lichty must use Gemini and the CEO must be available before assigning this package.');
+  const claim = postingDeliveries.claim(root as string, id, raw.approval.nonce);
+  try {
+    hive.setTaskBagPosting(id, revision, { ...raw, approval: { ...raw.approval, handoff: claim } });
+    const msg = hive.send({ id: claim.messageId, to: registry.godId, act: 'request', subject: `Approved posting package · ${id}`, body: browserPostHandoff(id, raw.approval) }, 'human');
+    if (msg.id !== claim.messageId) throw new Error('Posting delivery ID changed.');
+    const delivered = postingDeliveries.sent(root as string, id, raw.approval.nonce);
+    const current = postingContext(root, id);
+    hive.setTaskBagPosting(id, current.bag.revision!, { ...raw, approval: { ...raw.approval, handoff: delivered } });
+  } catch { throw new Error('Posting assignment delivery needs checking. Inspect the CEO/Lichty task before retrying; no automatic duplicate was sent.'); }
+  return postingSnapshot();
+});
+ipcMain.handle('hive:questionsContext', evt => { browserOwner(evt); const bags = hive.taskBagsSnapshot(); return { root: bags.root, bags, tasks: hive.tasks(), registry: hive.registry() }; });
+ipcMain.handle('hive:editTaskBag', (evt, id: unknown, revision: unknown, edit: unknown) => {
+  browserOwner(evt);
+  if (typeof id !== 'string' || typeof revision !== 'string' || !edit || typeof edit !== 'object' || !['archive', 'restore', 'delete', 'group'].includes((edit as TaskBagAction).kind)) throw new Error('Invalid task action');
+  if ((edit as TaskBagAction).kind === 'group' && (!Array.isArray((edit as { childIds?: unknown }).childIds) || (edit as { childIds: unknown[] }).childIds.some(id => typeof id !== 'string'))) throw new Error('Choose tasks to group');
+  return hive.editTaskBag(id, revision, edit as TaskBagAction);
+});
+ipcMain.handle('hive:createTaskBag', (evt, title: unknown, description: unknown, officeRoot: unknown) => {
+  browserOwner(evt);
+  if (officeRoot !== readConfig().harnessHome) throw new Error('Office changed. Reload the task list.');
+  if (typeof title !== 'string' || !title.trim() || title.length > 200 || typeof description !== 'string' || !description.trim() || description.length > 12000) throw new Error('Enter a task title and goal');
+  const alias = 'main-' + randomBytes(12).toString('hex');
+  hive.addTask({ id: alias, title: title.trim(), description: description.trim(), isMainTask: true, assignee: hive.registry().godId ?? 'god', status: 'todo', dependsOn: [], priority: 3, createdAt: new Date().toISOString() });
+  const snapshot = hive.taskBagsSnapshot(); const id = snapshot.bags.find(b => b.title === title.trim() && b.description === description.trim() && (hive.tasks() as { tasks: any[] }).tasks.some(t => t.id === b.id && t.alias === alias))?.id;
+  if (!id) throw new Error('Task was created but could not refresh. Reload the task list.');
+  return { id, snapshot };
+});
+ipcMain.handle('hive:prepareTaskBagMemory', (evt, id: unknown, revision: unknown) => {
+  browserOwner(evt); if (typeof id !== 'string' || typeof revision !== 'string') throw new Error('Choose a main task');
+  const root = postingSnapshot().root; return prepareTaskBagMemory(root, id, revision, postingSnapshot);
+});
+ipcMain.handle('hive:downloadTaskBagPdf', async (evt, root: unknown, id: unknown, revision: unknown, envelopeId: unknown) => {
+  browserOwner(evt);
+  if (typeof root !== 'string' || root !== readConfig().harnessHome || typeof id !== 'string' || typeof revision !== 'string' || (envelopeId !== undefined && typeof envelopeId !== 'string')) throw new Error('Choose a completed task in the current office.');
+  const prepared = await prepareTaskBagPdf(root, id, revision, envelopeId as string | undefined, postingSnapshot);
+  const filename = prepared.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').replace(/[. ]+$/, '').slice(0, 120) || 'Completed task';
+  const owner = BrowserWindow.fromWebContents(evt.sender)!;
+  const destination = await dialog.showSaveDialog(owner, { title: 'Download completed task as PDF', defaultPath: join(app.getPath('downloads'), filename + '.pdf'), filters: [{ name: 'PDF document', extensions: ['pdf'] }] });
+  if (destination.canceled || !destination.filePath) return { saved: false };
+  if (root !== readConfig().harnessHome) throw new Error('Office changed. Download was cancelled.');
+  const print = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, partition: 'task-pdf-' + randomBytes(12).toString('hex') } });
+  print.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  print.webContents.on('will-navigate', event => event.preventDefault());
+  try {
+    await print.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(prepared.html));
+    const pdf = await print.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+    if (root !== readConfig().harnessHome) throw new Error('Office changed. Download was cancelled.');
+    writeFileSync(destination.filePath, pdf);
+    return { saved: true, path: destination.filePath };
+  } finally { print.destroy(); }
+});
+ipcMain.handle('hive:answerAndContinue', (evt, taskId: unknown, ref: unknown, answer: unknown, chosen: unknown, officeRoot: unknown) => {
+  browserOwner(evt);
+  if (typeof officeRoot !== 'string' || officeRoot !== hive.taskBagsSnapshot().root) return { ok: false, error: 'Office changed. Reload this question before answering.' };
+  if (typeof taskId !== 'string' || !ref || typeof ref !== 'object' || typeof answer !== 'string' || answer.length > 32000 || (chosen !== undefined && (!Array.isArray(chosen) || chosen.some(n => !Number.isInteger(n))))) return { ok: false, error: 'An answer is required.' };
+  return hive.answerAndContinue(taskId, ref as HumanQARef, answer, chosen as number[] | undefined);
+});
+ipcMain.handle('hive:retryAnswerDelivery', (evt, taskId: unknown, officeRoot: unknown) => { browserOwner(evt); if (typeof taskId !== 'string' || officeRoot !== hive.taskBagsSnapshot().root) return { ok: false, error: 'Office changed. Reload the task.' }; return hive.retryAnswerDelivery(taskId); });
+ipcMain.handle('hive:reportFiles', async (_evt, root: unknown) => {
+  if (typeof root !== 'string' || root !== readConfig().harnessHome) return { ok: false, error: 'Office workspace changed.' };
+  const result = await listOfficeReportFiles(root);
+  return root === readConfig().harnessHome ? result : { ok: false, error: 'Office workspace changed.' };
+});
+ipcMain.handle('hive:reportRead', async (_evt, root: unknown, rel: unknown) => {
+  if (typeof root !== 'string' || typeof rel !== 'string' || root !== readConfig().harnessHome) return { ok: false, error: 'Office workspace changed.' };
+  const result = await readOfficeReportFile(root, rel);
+  return root === readConfig().harnessHome ? result : { ok: false, error: 'Office workspace changed.' };
+});
 ipcMain.handle('hive:inboxPath', (_evt, id: unknown) => (typeof id === 'string' ? hive.inboxPath(id) : null));
 ipcMain.handle('hive:messages', (_evt, opts: unknown) =>
   hive.voiceMessages(opts && typeof opts === 'object' ? (opts as Parameters<typeof hive.voiceMessages>[0]) : {}));
@@ -6062,8 +6325,10 @@ ipcMain.handle('drop:saveFile', async (_evt, name: unknown, bytes: unknown) => {
 /** Tear the harness down and quit. The "kill all & quit" path: every PTY dies
  *  at once (whatever an agent held in working memory and had not written to
  *  disk goes with it), everything already on disk stays, then the app exits. */
-function teardownAndQuit(): void {
-  allowQuit = true;
+let tearingDown = false;
+async function teardownAndQuit(): Promise<void> {
+  if (tearingDown) return;
+  tearingDown = true;
   for (const ptyId of ptyToAgent.keys()) keepDemandScreen(ptyId);
   // Each teardown step is best-effort: a throw here (e.g. a dying child or a
   // half-torn-down socket) must never abort the quit or pop a crash dialog.
@@ -6072,6 +6337,7 @@ function teardownAndQuit(): void {
   try { clearContextTimers(); } catch (e) { console.error('[quit] clearContextTimers:', e); }
   try { stopWebhookDoneObserver(); } catch (e) { console.error('[quit] stopWebhookDoneObserver:', e); }
   try { stopEphemeralWorkerWatcher(); } catch (e) { console.error('[quit] stopWorkerWatcher:', e); }
+  try { await browserRuntime.dispose(); } catch { console.error('[quit] Logica browser shutdown needs attention'); }
   try { integrationBroker.stop(); } catch (e) { console.error('[quit] broker.stop:', e); }
   try { hive.stopRouter(); } catch (e) { console.error('[quit] stopRouter:', e); }
   try { stopTaskHygiene(); } catch (e) { console.error('[quit] stopTaskHygiene:', e); }
@@ -6087,6 +6353,7 @@ function teardownAndQuit(): void {
   try { persist.close(); } catch (e) { console.error('[quit] persist.close:', e); }
   try { hive.stopAllProxyBridges(); } catch (e) { console.error('[quit] stopAllProxyBridges:', e); }
   try { ptyManager.killAll(); } catch (e) { console.error('[quit] killAll:', e); }
+  allowQuit = true;
   app.quit();
 }
 /** The first read of this window's visibility (the floor asks on mount, after
@@ -6114,6 +6381,7 @@ ipcMain.handle('window:newFloor', (evt) => {
 
 // ─── IPC: full reset (wipe data + config, relaunch into onboarding) ──────────
 ipcMain.handle('app:resetAll', async () => {
+  await browserRuntime.dispose();
   allowQuit = true;
   // Tear everything down first so nothing writes back into the dirs we wipe.
   try { stopAutomationArming(); } catch (e) { console.error('[reset] stopAutomationArming:', e); }
@@ -6121,6 +6389,7 @@ ipcMain.handle('app:resetAll', async () => {
   try { clearContextTimers(); } catch (e) { console.error('[reset] clearContextTimers:', e); }
   try { stopWebhookDoneObserver(); } catch (e) { console.error('[reset] stopWebhookDoneObserver:', e); }
   try { stopEphemeralWorkerWatcher(); } catch (e) { console.error('[reset] stopWorkerWatcher:', e); }
+  browserWorkerChecks.clear();
   try { integrationBroker.stop(); } catch (e) { console.error('[reset] broker.stop:', e); }
   try { hive.stopRouter(); } catch (e) { console.error('[reset] stopRouter:', e); }
   try { stopTaskHygiene(); } catch (e) { console.error('[reset] stopTaskHygiene:', e); }
@@ -7910,6 +8179,7 @@ function bootstrapHiveServices(): void {
     }
     else console.error('[broker] failed to start:', r.error);
   });
+  void browserRuntime.reconnect();
   ensureDefaultMissions(); // one-time: seed the built-in heartbeat, retire old missions
   syncMissions(); // arm recurring auto-dispatch missions now the router is live
   startAutomationArming(); // …and keep them armed whichever door saves them next

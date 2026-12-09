@@ -4,6 +4,7 @@
 
 import type { TiledMap } from './TiledMapRenderer';
 import type { ThemeConfig } from './themeRegistry';
+import { BOARD_GAME_TABLE } from './officeActivities';
 
 /** Parse a theme's raw Tiled JSON and patch its tileset array.
  *  `embedded` atlases keep the map's own inline metadata; the rest are replaced
@@ -11,6 +12,14 @@ import type { ThemeConfig } from './themeRegistry';
  *  tileset order matches the texture-load order (texture[i] ↔ tilesets[i]). */
 export function resolveThemeMap(theme: ThemeConfig): TiledMap {
   const m = JSON.parse(theme.mapRaw) as TiledMap;
+  if (theme.roomSpots?.some(s => s.kind === 'boardgames')) {
+    const collision = m.layers.find(l => l.name === 'collision')?.data;
+    if (collision) {
+      const table = BOARD_GAME_TABLE;
+      for (let y = table.y; y < table.y + table.height; y++)
+        for (let x = table.x; x < table.x + table.width; x++) collision[y * m.width + x] = 1;
+    }
+  }
   return {
     ...m,
     tilesets: theme.tilesets.map((t, i) => {

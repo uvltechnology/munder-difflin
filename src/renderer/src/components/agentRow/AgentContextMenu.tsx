@@ -107,7 +107,7 @@ function AgentMenu({ target, handlers, onClose }: { target: Target; handlers: Ag
       style={{
         position: 'fixed', left, top, zIndex: 460, width: MENU_W, padding: 4,
         background: 'var(--cth-paper-100)', color: 'var(--cth-ink-900)',
-        boxShadow: 'inset 0 0 0 1px var(--cth-ink-500), 3px 3px 0 rgba(26,19,32,0.14)',
+        boxShadow: 'inset 0 0 0 1px var(--cth-ink-300), var(--cth-shadow-lg)',
         display: 'flex', flexDirection: 'column',
         fontFamily: 'var(--cth-font-ui)', fontSize: 12
       }}

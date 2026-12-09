@@ -1,121 +1,151 @@
-import { logicaRise } from './logicaProjection';
 import { Container, Graphics } from 'pixi.js';
-import type { TiledMapRenderer } from './TiledMapRenderer';
+import { Pen, PAL, tone, lighten, darken, setLeanCenter, type Shade } from './logicaDraw';
+import { PROPS, WALL_ART, type Ctx, type Obj } from './logicaProps';
+import type { TiledMapRenderer, TiledObject } from './TiledMapRenderer';
 
-type Colors = readonly [top: number, right: number, front: number];
+// The Logica office, drawn in code from the map's `props` layer (written by
+// tools/mapgen/build_map.py). Floors and rugs go on one base layer under the
+// characters; walls and furniture are separate pieces that sort by the y of their
+// south edge, so an avatar walks in front of a desk or behind a partition.
 
-const wood: Colors = [0xe9b77e, 0x986641, 0xb27e50];
-const glass: Colors = [0xc1f0e6, 0x528c96, 0x79bac0];
-const wallTrim: Colors = [0xe0cbea, 0x846593, 0xb299bd];
-const wallPurple: Colors = [0xa67bcc, 0x594078, 0x7f5b9c];
-const navy: Colors = [0x625581, 0x2a213f, 0x403354];
-const teal: Colors = [0x64b0aa, 0x2f686c, 0x3b8487];
-const ivory: Colors = [0xfff3df, 0xb3a18e, 0xd5c3ac];
-const purple: Colors = [0x9e79bf, 0x513664, 0x734e91];
-const screen: Colors = [0x846ac9, 0x211936, 0x554179];
+export interface LogicaScene {
+  /** Floors, rugs and grid — sits under the characters. */
+  floor: Container;
+  /** Walls, furniture and wall art — add to the character layer; each has its own zIndex. */
+  pieces: Graphics[];
+}
 
-export function createIsometricFurniture(map: TiledMapRenderer): Container {
-  const layer = new Container();
-  const objects: { depth: number; draw: (graphics: Graphics) => void }[] = [];
-  function box(x: number, y: number, w: number, d: number, z: number, h: number, colors: Colors) {
-    const right = x + w;
-    const front = y + d;
-    const low = logicaRise(z);
-    const high = logicaRise(z + h);
-    objects.push({ depth: right * 0.12 + front * 0.72, draw: (g) => {
-      g.poly([right+low.x,y+low.y,right+low.x,front+low.y,right+high.x,front+high.y,right+high.x,y+high.y]).fill(colors[1]);
-      g.poly([x+low.x,front+low.y,right+low.x,front+low.y,right+high.x,front+high.y,x+high.x,front+high.y]).fill(colors[2]);
-      g.poly([x+high.x,y+high.y,right+high.x,y+high.y,right+high.x,front+high.y,x+high.x,front+high.y]).fill(colors[0]);
-    } });
-  }
-  const t = map.tileSize;
-  for (let y = 0; y < map.height; y++) {
-    for (let x = 0; x < map.width; x++) {
-      const tile = map.gidAt('walls', x, y);
-      // These two rows are the face/base of a flat Tiled wall, not separate walls.
-      if (!tile || tile === 554 || tile === 570) continue;
-      const alongX = !!(map.gidAt('walls', x-1, y) || map.gidAt('walls', x+1, y));
-      const isFront = y === map.height - 1;
-      const isRailing = y === 8 || (x === 9 && y >= 19 && y <= 24);
-      const isWindow = isFront && ((x >= 3 && x <= 14) || (x >= 47 && x <= 58));
-      const width = alongX ? t : 5;
-      const length = alongX ? 5 : t;
-      const px = x*t;
-      const py = y*t;
-      if (isRailing || isWindow) {
-        const height = isWindow ? 23 : 12;
-        box(px, py, width, length, 0, 3, wallPurple);
-        box(px, py, width, length, 3, height-3, glass);
-        box(px, py, width, length, height, 2, wallTrim);
-        if (alongX) box(px, py, 2, length, 3, height-3, navy);
-        else box(px, py, width, 2, 3, height-3, navy);
-      } else {
-        const height = isFront ? 19 : 30;
-        box(px, py, width, length, 0, height, wallPurple);
-        box(px, py, width, length, height, 2, wallTrim);
-      }
+const TILE = 16;
+const glassShade: Shade = [0xe2faf6, 0x7cc6c6, 0xb9eee6];
+
+function toObj(o: TiledObject): Obj {
+  const p: Obj['p'] = {};
+  for (const q of o.properties ?? []) p[q.name] = q.value;
+  return { name: o.name, x: o.x, y: o.y, w: o.width ?? 0, d: o.height ?? 0, p };
+}
+
+// ── floors ──────────────────────────────────────────────────────────────────
+function paintFloor(g: Graphics, o: Obj, kind: string) {
+  const color = Number(o.p.color);
+  g.rect(o.x, o.y, o.w, o.d).fill(color);
+  if (kind === 'wood') {
+    for (let y = o.y + 8; y < o.y + o.d; y += 8) g.moveTo(o.x, y).lineTo(o.x + o.w, y);
+    g.stroke({ width: 0.7, color: darken(color, 0.7), alpha: 0.22 });
+    for (let y = o.y, r = 0; y < o.y + o.d; y += 8, r++) {
+      for (let x = o.x + ((r * 37) % 48); x < o.x + o.w; x += 48) g.moveTo(x, y).lineTo(x, y + 8);
+    }
+    g.stroke({ width: 0.7, color: darken(color, 0.7), alpha: 0.16 });
+  } else if (kind === 'tile') {
+    for (let y = o.y, r = 0; y < o.y + o.d; y += TILE, r++) {
+      for (let x = o.x + (r % 2) * TILE; x < o.x + o.w; x += TILE * 2) g.rect(x, y, TILE, TILE).fill({ color: lighten(color, 1.05), alpha: 0.9 });
     }
   }
-  // Entrance frame flanks the clear three-tile doorway.
-  for (const x of [28, 32]) box(x*t, 29*t, 10, 7, 0, 26, wallPurple);
-  box(28*t, 29*t, 74, 7, 26, 3, wallTrim);
+}
 
-  function desk(x: number, y: number, color: Colors, facingSouth = false) {
-    const deskY = y + (facingSouth ? 12 : -18);
-    box(x-15, deskY, 4, 12, 0, 13, color);
-    box(x+12, deskY, 4, 12, 0, 13, color);
-    box(x-16, deskY-1, 33, 15, 13, 4, wood);
-    box(x-5, deskY+4, 11, 3, 17, 9, screen);
-    box(x-4, y+4, 10, 8, 0, 5, color);
-  }
-  for (const [name, seat] of map.getAllSpawnPoints()) {
-    if (name !== 'desk-ceo' && !name.startsWith('pc-')) continue;
-    const n = Number(name.slice(3));
-    desk(seat.x * t + t/2, seat.y * t + t/2, name === 'desk-ceo' ? navy : n <= 7 ? teal : purple, name === 'desk-ceo');
-  }
-  // Meeting room, sleeping room and pantry.
-  box(132, 76, 78, 32, 0, 14, wood);
-  for (const x of [139, 163, 188]) {
-    box(x, 66, 12, 10, 0, 9, purple);
-    box(x, 111, 12, 10, 0, 9, purple);
-  }
-  for (const x of [432, 512]) {
-    box(x, 80, 30, 30, 0, 7, wood);
-    box(x+2, 82, 26, 26, 7, 3, ivory);
-    box(x+3, 90, 24, 17, 10, 2, teal);
-    box(x+5, 83, 20, 6, 10, 2, ivory);
-  }
-  box(770, 66, 18, 22, 0, 27, ivory);
-  box(791, 67, 66, 19, 0, 15, wood);
-  box(801, 72, 13, 9, 15, 1, teal);
-  box(832, 71, 16, 10, 15, 7, navy);
+function paintRug(g: Graphics, o: Obj) {
+  const color = Number(o.p.color), edge = Number(o.p.edge ?? lighten(color, 1.3));
+  g.roundRect(o.x + 3, o.y + 3, o.w - 6, o.d - 6, 3).fill(edge);
+  g.roundRect(o.x + 7, o.y + 7, o.w - 14, o.d - 14, 2).fill(color);
+  g.roundRect(o.x + 11, o.y + 11, o.w - 22, o.d - 22, 1).stroke({ width: 1, color: edge, alpha: 0.55 });
+}
 
-  // Billiard table and console lounge.
-  box(130, 210, 90, 41, 0, 12, wood);
-  box(134, 214, 82, 33, 12, 2, [0x3f8663, 0x245133, 0x316747]);
-  box(160, 229, 3, 3, 14, 2, ivory);
-  box(195, 226, 5, 5, 14, 2, purple);
-  box(774, 209, 79, 15, 0, 10, wood);
-  box(801, 213, 34, 4, 10, 17, screen);
-  box(769, 240, 86, 12, 0, 7, navy);
-  box(769, 249, 86, 5, 7, 6, navy);
+// ── walls ───────────────────────────────────────────────────────────────────
+function solidWall(pen: Pen, x: number, y: number, w: number, d: number, h: number, outer: boolean, color: number = PAL.wall) {
+  pen.box(x, y, w, d, 0, h, tone(color));
+  pen.panel(x, y + d, w, 0, 4, darken(color, 0.78));                          // skirting
+  if (w > d) for (let px = x + 32; px < x + w - 2; px += 32) pen.panel(px, y + d, 1, 4, h - 4, 0x000000, 0.07);
+  pen.box(x - 1, y - 1, w + 2, d + 2, h, 2, tone(outer ? PAL.outerTop : PAL.wallTop));
+}
 
-  // Reception counter alongside the doorway.
-  box(562, 444, 57, 15, 0, 17, wood);
-  box(578, 449, 12, 3, 17, 9, screen);
+function glassWall(pen: Pen, x: number, y: number, w: number, d: number, h: number) {
+  pen.box(x, y, w, d, 0, 3, tone(PAL.wall));
+  pen.box(x, y, w, d, 3, h - 3, glassShade, 0.4);
+  if (w > d) {
+    for (let px = x; px <= x + w - 1; px += 32) pen.box(px, y, 2, d, 3, h - 3, tone(PAL.wallTop));
+    for (let px = x + 6; px < x + w - 8; px += 32) pen.panel(px, y + d, 5, 5, h - 9, 0xffffff, 0.28);
+  } else {
+    pen.box(x, y, w, d, 3, 0.1, tone(PAL.wallTop));
+  }
+  pen.box(x, y + d / 2 - 1.5, w, 3, h, 1.5, tone(PAL.wallTop));
+}
 
-  const graphics = new Graphics();
-  graphics.rect(0, 0, map.width*t, map.height*t).fill(0xdfd1cb);
-  for (const [x,y,w,h,color] of [
-    [4,3,13,5,0xdbc9bb], [25,3,12,5,0xcbb7d6], [45,3,13,5,0xe5d4bd],
-    [4,12,14,4,0xb3a0c5], [44,12,14,4,0xbeb2d1],
-    [2,19,7,7,0xb6b1ce], [10,19,15,7,0xa1c1bd],
-    [26,19,16,8,0xc3add3], [43,19,17,8,0xb1c5c9],
-  ]) graphics.rect(x*t,y*t,w*t,h*t).fill(color);
-  for (let y=1; y<map.height; y++) graphics.moveTo(0,y*t).lineTo(map.width*t,y*t);
-  for (let x=1; x<map.width; x++) graphics.moveTo(x*t,0).lineTo(x*t,map.height*t);
-  graphics.stroke({ width: 0.6, color: 0x887a8a, alpha: 0.35 });
-  for (const object of objects.sort((a, b) => a.depth - b.depth)) object.draw(graphics);
-  layer.addChild(graphics);
-  return layer;
+function windowWall(pen: Pen, x: number, y: number, w: number, d: number, h: number) {
+  pen.box(x, y, w, d, 0, h, tone(PAL.wall));
+  pen.box(x - 1, y - 1, w + 2, d + 2, h, 2, tone(PAL.wallTop));
+  const south = y + d;
+  for (let px = x; px < x + w; px += TILE) {
+    pen.panel(px + 1, south, TILE - 2, 4, h - 8, 0xfbe7a6);                   // lit room
+    pen.panel(px + 1, south, TILE - 2, 4 + (h - 8) * 0.5, (h - 8) * 0.5, 0x9fd6ea);   // sky
+    const i = Math.floor(px / TILE);
+    if (i % 3 !== 1) pen.disc(px + 8, south, 9, 4, PAL.leafDark);
+    if (i % 3 === 0) pen.panel(px + 3, south, 10, 4, 4, PAL.teal);
+    pen.panel(px, south, 1.5, 3, h - 6, PAL.wallTop);
+  }
+}
+
+function logoWall(pen: Pen, x: number, y: number, w: number, d: number, h: number) {
+  solidWall(pen, x, y, w, d, h, false);
+  pen.panel(x + 4, y + d, w - 8, 5, h - 10, 0x5b3d85);
+  pen.panel(x + 6, y + d, w - 12, 7, h - 14, 0x6c4a9b);
+}
+
+// ── scene assembly ──────────────────────────────────────────────────────────
+export function createIsometricFurniture(map: TiledMapRenderer): LogicaScene {
+  const t = map.tileSize;
+  const mapW = map.width * t, mapH = map.height * t;
+  setLeanCenter(mapW / 2);
+
+  const objects = map.getObjects('props');
+  const floor = new Container();
+  const base = new Graphics();
+  floor.addChild(base);
+  base.rect(0, 0, mapW, mapH).fill(0xd9ced8);
+  const rugs: Obj[] = [];
+  for (const raw of objects) {
+    if (raw.type !== 'floor') continue;
+    const o = toObj(raw);
+    if (o.name === 'rug') rugs.push(o);
+    else if (o.name !== 'base') paintFloor(base, o, o.name);
+  }
+  for (let y = t; y < mapH; y += t) base.moveTo(0, y).lineTo(mapW, y);
+  for (let x = t; x < mapW; x += t) base.moveTo(x, 0).lineTo(x, mapH);
+  base.stroke({ width: 0.6, color: 0x8f7f94, alpha: 0.2 });
+  for (const rug of rugs) paintRug(base, rug);
+
+  const pieces: Graphics[] = [];
+  const makePen = (z: number, k = 0.3): Pen => {
+    const g = new Graphics();
+    g.eventMode = 'none';
+    g.zIndex = z;
+    pieces.push(g);
+    return new Pen(g, k);
+  };
+
+  for (const raw of objects) {
+    const o = toObj(raw);
+    if (raw.type === 'wall') {
+      const h = Number(o.p.height), outer = o.p.outer === 1;
+      const tint = o.p.color === undefined ? PAL.wall : Number(o.p.color);
+      const draw = (x: number, y: number, w: number, d: number, z: number) => {
+        const pen = makePen(z, 1);
+        if (o.name === 'glass') glassWall(pen, x, y, w, d, h);
+        else if (o.name === 'window') windowWall(pen, x, y, w, d, h);
+        else if (o.name === 'logo') logoWall(pen, x, y, w, d, h);
+        else solidWall(pen, x, y, w, d, h, outer, tint);
+      };
+      if (o.w >= o.d) {
+        draw(o.x, o.y, o.w, o.d, o.y + o.d);
+      } else {
+        for (let y = o.y; y < o.y + o.d - 0.5; y += t) {
+          const d = Math.min(t, o.y + o.d - y);
+          draw(o.x, y, o.w, d, y + d);
+        }
+      }
+    } else if (raw.type === 'wallart') {
+      WALL_ART[String(o.p.art)]?.({ pen: (z) => makePen(z ?? o.y + 0.5) } satisfies Ctx, o);
+    } else if (raw.type && PROPS[raw.type]) {
+      PROPS[raw.type]({ pen: (z) => makePen(z ?? o.y + o.d) } satisfies Ctx, o);
+    }
+  }
+  return { floor, pieces };
 }

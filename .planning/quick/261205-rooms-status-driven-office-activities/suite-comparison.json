@@ -1,0 +1,17 @@
+{
+  "baseline": [
+    "# tests 955",
+    "# pass 844",
+    "# fail 100",
+    "# skipped 11"
+  ],
+  "current": [
+    "# tests 969",
+    "# pass 858",
+    "# fail 100",
+    "# skipped 11"
+  ],
+  "newFailures": [],
+  "resolvedFailures": [],
+  "sameFailureTitles": true
+}

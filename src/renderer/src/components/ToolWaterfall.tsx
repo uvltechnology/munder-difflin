@@ -22,7 +22,7 @@ export function ToolWaterfall({ agentId }: { agentId: string }) {
       {/* Header band: cumulative cost + cache-vs-fresh split */}
       <div style={{
         flexShrink: 0, padding: '8px 10px', background: 'var(--cth-cream-200)',
-        boxShadow: 'inset 0 -2px 0 var(--cth-ink-900)',
+        boxShadow: 'inset 0 -2px 0 var(--cth-brand)',
         fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-900)',
         display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'baseline'
       }}>

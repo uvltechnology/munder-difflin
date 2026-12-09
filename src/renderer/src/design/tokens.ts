@@ -3,44 +3,51 @@
 
 export const colors = {
   cream: {
-    50: 0xfffdf5,
-    100: 0xfff8e7,
-    200: 0xf4e9c7,
-    300: 0xe8d9a0
+    50: 0xfbf9ff,
+    100: 0xf4f0fb,
+    200: 0xeae3f6,
+    300: 0xd9ceec
   },
   paper: {
-    100: 0xfcfaf0,
-    200: 0xf0ead2
+    100: 0xffffff,
+    200: 0xf6f2fc
   },
   ink: {
-    900: 0x1a1320,
-    700: 0x3d2e4a,
-    500: 0x6b5878,
-    300: 0xa899b5,
-    100: 0xd9cfe0
+    900: 0x1e1433,
+    700: 0x44336b,
+    500: 0x6f5f94,
+    300: 0xb3a6d1,
+    100: 0xe4dcf2
+  },
+  // Logica brand purple + the board's teal
+  brand: {
+    base: 0x6d3fc4,
+    light: 0xa88bea,
+    soft: 0xede6fa,
+    teal: 0x3f9c98
   },
   // v0.3.4 recalibration: same hues, professional saturation (mirrors tokens.css)
   accent: {
-    coral: 0xd96a62,
-    coralLight: 0xf3d3cd,
-    mint: 0x5ca97a,
-    mintLight: 0xd2e7da,
-    sky: 0x4f9faf,
-    skyLight: 0xcfe5e9,
-    lemon: 0xdcab3c,
-    lemonLight: 0xf3e4bc,
-    lilac: 0x9482d3,
-    lilacLight: 0xe0daf2,
-    peach: 0xd99168,
-    peachLight: 0xf3daca
+    coral: 0xe06c66,
+    coralLight: 0xfaddda,
+    mint: 0x4db38a,
+    mintLight: 0xd6f0e4,
+    sky: 0x45a4b6,
+    skyLight: 0xd3ecf1,
+    lemon: 0xe2b04a,
+    lemonLight: 0xf8eacb,
+    lilac: 0xa88bea,
+    lilacLight: 0xe7dffa,
+    peach: 0xe39a72,
+    peachLight: 0xf8e0d2
   },
   status: {
-    idle: 0xa199ab,
-    thinking: 0x4f9faf,
-    working: 0xdcab3c,
-    blocked: 0xd96a62,
-    success: 0x5ca97a,
-    ghost: 0xd9d3de
+    idle: 0xa59db8,
+    thinking: 0x45a4b6,
+    working: 0xe2b04a,
+    blocked: 0xe06c66,
+    success: 0x4db38a,
+    ghost: 0xddd6ea
   },
   world: {
     grassLight: 0xd4eab0,
@@ -57,7 +64,7 @@ export const space = {
 } as const;
 
 export const type = {
-  display: '"Press Start 2P", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace',
+  display: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif',
   ui: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif',
   mono: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace'
 } as const;

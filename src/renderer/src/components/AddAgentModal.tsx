@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { namedAgentId } from '@shared/tempAgent';
+import { OFFICE_ROLES } from '@shared/officeRoles';
 import { PixelPanel } from './PixelPanel';
 import { PixelButton } from './PixelButton';
 import { CharacterPicker } from './CharacterPicker';
@@ -57,90 +58,12 @@ const ossLink: CSSProperties = { color: 'var(--cth-ink-900)', textDecoration: 'u
 // stay English (they become agent prompts — see the i18n report); only the
 // picker labels are translated.
 const DESCRIPTION_TEMPLATES: { labelKey?: string; label?: string; name?: string; description: string; goal: string; character?: OfficeCharacterName }[] = [
-  {
-    label: "Sumeragi · Office Manager",
-    name: "Sumeragi",
-    description: "Office Manager. Organize incoming work and track deadlines, blockers, and approvals. Draft assignments and the daily operations summary. Escalate conflicts to the owner.",
-    goal: "Organize incoming work and track deadlines, blockers, and approvals. Draft assignments and the daily operations summary. Escalate conflicts to the owner.",
-    character: "custom:logica-office-manager",
-  },
-  {
-    label: "Lockon · Inquiries & Consultation",
-    name: "Lockon",
-    description: "Inquiries & Consultation. Review new E-Invitation inquiries. Collect event details and recommend an approved package. Draft replies for review.",
-    goal: "Review new E-Invitation inquiries. Collect event details and recommend an approved package. Draft replies for review.",
-    character: "custom:logica-sales-assistant",
-  },
-  {
-    label: "Feldt · Quotes & Follow-ups",
-    name: "Feldt",
-    character: "custom:logica-feldt",
-    description: "Quotes & Follow-ups. Draft quotes using the approved catalog. Track pending quotes and draft follow-ups. Escalate discounts and deadline exceptions.",
-    goal: "Draft quotes using the approved catalog. Track pending quotes and draft follow-ups. Escalate discounts and deadline exceptions.",
-  },
-  {
-    label: "Mileina · Booking & Handoff",
-    name: "Mileina",
-    character: "custom:logica-mileina",
-    description: "Booking & Handoff. Check booking completeness, flag missing fields, and prepare the production handoff after staff confirm the booking.",
-    goal: "Check booking completeness, flag missing fields, and prepare the production handoff after staff confirm the booking.",
-  },
-  {
-    label: "Tieria · SEO Specialist",
-    name: "Tieria",
-    character: "custom:logica-tieria",
-    description: "SEO Specialist. Research search terms and draft page titles, descriptions, content updates, and internal links for review.",
-    goal: "Research search terms and draft page titles, descriptions, content updates, and internal links for review.",
-  },
-  {
-    label: "Lichty · Social Media Specialist",
-    name: "Lichty",
-    character: "custom:logica-lichty",
-    description: "Social Media Specialist. Prepare content calendars, captions, short video ideas, and platform-specific drafts. Queue work for review.",
-    goal: "Prepare content calendars, captions, short video ideas, and platform-specific drafts. Queue work for review.",
-  },
-  {
-    label: "Wang Liu Mei · Partnerships & Lead Research",
-    name: "Wang Liu Mei",
-    character: "custom:logica-wang-liu-mei",
-    description: "Partnerships & Lead Research. Research relevant vendors and creators using public sources. Record sources and draft outreach for review.",
-    goal: "Research relevant vendors and creators using public sources. Record sources and draft outreach for review.",
-  },
-  {
-    label: "Aeolia · Ads & Analytics",
-    name: "Aeolia",
-    character: "custom:logica-aeolia",
-    description: "Ads & Analytics. Draft campaigns and summarize spend, inquiries, and bookings from approved reports. Escalate discrepancies and spending decisions.",
-    goal: "Draft campaigns and summarize spend, inquiries, and bookings from approved reports. Escalate discrepancies and spending decisions.",
-  },
-  {
-    label: "Louise · Production Coordinator",
-    name: "Louise",
-    description: "Production Coordinator. Turn confirmed bookings into production briefs. Track assets, revisions and milestones, and flag delivery risks.",
-    goal: "Turn confirmed bookings into production briefs. Track assets, revisions and milestones, and flag delivery risks.",
-    character: "custom:logica-production-coordinator",
-  },
-  {
-    label: "Ian · Developer",
-    name: "Ian",
-    character: "custom:logica-ian",
-    description: "Developer. Implement invitation pages and approved features on a working branch. Provide a preview for review before release.",
-    goal: "Implement invitation pages and approved features on a working branch. Provide a preview for review before release.",
-  },
-  {
-    label: "Graham · QA/QC Specialist",
-    name: "Graham",
-    character: "custom:logica-graham",
-    description: "QA/QC Specialist. Compare the preview with the booking brief. Check event details, rendering, links and RSVP, and report defects before release.",
-    goal: "Compare the preview with the booking brief. Check event details, rendering, links and RSVP, and report defects before release.",
-  },
-  {
-    label: "Marina · Graphic Designer",
-    name: "Marina",
-    character: "custom:logica-marina",
-    description: "Graphic Designer. Prepare invitation layouts, monograms, print artwork and event graphics from approved briefs. Submit proofs for review.",
-    goal: "Prepare invitation layouts, monograms, print artwork and event graphics from approved briefs. Submit proofs for review.",
-  },
+  ...OFFICE_ROLES.filter((role) => role.id !== 'ceo').map((role) => ({
+    label: `${role.name} · ${role.title}`, name: role.name,
+    description: `${role.title}. ${role.description}`,
+    goal: `${role.description} Required output: ${role.output}`,
+    character: role.character as OfficeCharacterName
+  })),
   {
     labelKey: 'addAgent.templatesHint.repoJanitor.label',
     description: 'keeps the codebase tidy and healthy',
@@ -172,7 +95,7 @@ const DESCRIPTION_TEMPLATES: { labelKey?: string; label?: string; name?: string;
 // the exact JSON shape the importer accepts and ends with a fill-in section so the
 // user adds their own details (item 7). Kept in sync with the HireManifest schema
 // (src/shared/hire.ts) — provider allowlist is claude | codex | antigravity | cursor.
-const HIRE_PROMPT = `You are designing a "hire" — a ready-to-spawn AI agent for Munder Difflin, an app that runs a team of CLI coding agents. Output ONE JSON object (a hire manifest) and nothing else.
+const HIRE_PROMPT = `You are designing a "hire" — a ready-to-spawn AI agent for Logica Virtual Office, an app that runs a team of CLI coding agents. Output ONE JSON object (a hire manifest) and nothing else.
 
 Make the agent genuinely useful: give it a sharp role, a concrete standing goal, and a description that makes it behave like an expert operator of its CLI engine (Claude Code, Codex, or Antigravity/Gemini). It should know how to use the terminal, read and edit files, run and inspect commands, lean on available skills and MCP tools, keep notes in memory, and work autonomously toward its goal without hand-holding.
 
@@ -669,7 +592,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
         <PixelPanel
           variant="dialog"
           title={tr('addAgent.title')}
-          style={{ padding: 16 }}
+          style={{ padding: 0 }}
           noPadding
         >
           {/* Sectioned config with a left sidebar index. The form has 11+ fields,
@@ -678,11 +601,11 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
               hire-import review banner, the error, and the footer stay pinned
               around the section pane. maxHeight keeps the dialog within the
               viewport (title bar stays pinned). */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, maxHeight: '86vh', overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: 24, maxHeight: '86vh', overflowY: 'auto' }}>
             {hireMeta && (
               <div style={{
                 padding: '6px 10px',
-                background: 'var(--cth-lemon-light, #fdf3cf)',
+                background: 'var(--cth-accent-soft)',
                 boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
                 fontSize: 12,
                 color: 'var(--cth-ink-900)',
@@ -1253,7 +1176,7 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                   style={{
                     flexShrink: 0,
                     padding: '2px 8px 1px', border: 'none', cursor: 'pointer',
-                    background: showHirePrompt ? 'var(--cth-lemon-light)' : 'var(--cth-cream-200)',
+                    background: showHirePrompt ? 'var(--cth-accent-soft)' : 'var(--cth-cream-200)',
                     boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
                     fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-900)'
                   }}

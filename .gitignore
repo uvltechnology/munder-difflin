@@ -38,3 +38,7 @@ docs/blog-preview-*/
 
 # Local Logica build cache
 .build-npm-cache/
+
+# Local verification, deployment backups, and generated upload documents
+.workspace/
+/output/

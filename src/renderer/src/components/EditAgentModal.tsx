@@ -107,10 +107,10 @@ export function EditAgentModal({ agent, onClose }: EditAgentModalProps) {
           one job — describe an agent — and a tall narrow dialog next to a wide
           one reads as two unrelated screens. */}
       <div onClick={(e) => e.stopPropagation()} style={{ width: 940, maxWidth: '95vw' }}>
-        <PixelPanel variant="dialog" title="EDIT AGENT" style={{ padding: 16 }} noPadding>
+        <PixelPanel variant="dialog" title="EDIT AGENT" style={{ padding: 0 }} noPadding>
           <div style={{
             display: 'flex', flexDirection: 'column', gap: 14,
-            padding: 16, maxHeight: '86vh', overflowY: 'auto'
+            padding: 24, maxHeight: '86vh', overflowY: 'auto'
           }}>
             {/* Two columns so the extra width is used rather than padded.
                 Identity and Engine are short field lists; Briefing is free

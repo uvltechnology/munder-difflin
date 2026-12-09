@@ -73,6 +73,17 @@ export const HAS_TIE: ReadonlySet<Cloth> = new Set<Cloth>(['suit', 'dressshirt',
 /** Garments with a second colour (trim, inner layer, stripes). */
 export const HAS_C2: ReadonlySet<Cloth> = new Set<Cloth>(['polo', 'cardigan', 'tee', 'blazer_tee', 'blazer_w', 'stripe_tee', 'sweater_v']);
 
+/** Props a recipe can wear on top of the base look. Drawn by the painter for
+ *  the Logica cast only: normalizeRecipe never reads them, so a config cannot
+ *  set them and a user's own avatars are unaffected. */
+export const AVATAR_EXTRAS = [
+  'headset', 'headphonesNeck', 'scrunchie', 'ponytail', 'pearls', 'hoops', 'purpleFrames', 'chinBeard',
+  // held in a hand, front view of the walking figure only
+  'clipboard', 'purpleClipboard', 'tablet', 'chartTablet', 'papers', 'magnifier', 'phone', 'notebook',
+  'laptop', 'swatches', 'thumbsUp'
+] as const;
+export type AvatarExtra = typeof AVATAR_EXTRAS[number];
+
 export interface HairArgs {
   part?: 'L' | 'R';
   recede?: number;
@@ -104,6 +115,10 @@ export interface AvatarRecipe {
   c2?: RGB;
   tie?: RGB;
   pants?: RGB;
+  /** Shoe colour on the walking figure. Unset draws the cast's dark shoe. Logica cast only. */
+  shoes?: RGB;
+  /** See AVATAR_EXTRAS. Logica cast only. */
+  extras?: readonly AvatarExtra[];
   /** Legacy (pre editor): heavier build. Now `face: 'heavy'`. */
   heavy?: boolean;
   /** Legacy (pre editor): lashed eyes. Now `eyes: 'lashed'`. */
@@ -244,7 +259,7 @@ export function recipeKey(r: AvatarRecipe): string {
     m.skin, m.face, m.eyes, c(m.eyec), m.brow, m.nose, m.mouth, c(m.mouthc), m.blush ? 1 : 0, m.facial ?? '', m.glasses ? 1 : 0,
     m.hair, c(m.hairc), a.part ?? '', a.recede ?? '', a.length ?? '', a.vol ?? '',
     m.cloth, c(m.c1), c(m.c2), c(m.tie), c(m.pants)
-  ].join('|');
+  ].join('|') + (m.shoes || m.extras?.length ? `|${c(m.shoes)}|${(m.extras ?? []).join('.')}` : '');
 }
 
 // ─── palettes the editor offers ─────────────────────────────────────────────

@@ -32,6 +32,7 @@ import { editFor, keyTask, keyTaskId, type KeyBroker } from './settings/provider
 import { RealtimeDevicePicker } from '@/realtime/DevicePicker';
 import { McpDefaultsSettings } from './McpDefaultsSettings';
 import { AgentMcpGrants } from './AgentMcpGrants';
+import { SalesServerSettings } from './settings/SalesServerSettings';
 
 export interface SettingsModalProps {
   config: HarnessConfig;
@@ -68,10 +69,10 @@ function clearLocalState(): void {
    footer are all DEFINED ONCE, in settings/classicChrome.ts, so no tab looks
    subtly unlike its neighbours. */
 
-export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Integrations' | 'MCP Servers' | 'Voice' | 'Memory & Knowledge';
+export type Section = 'General' | 'Prerequisites' | 'Agents & Models' | 'Autonomy & Budgets' | 'Integrations' | 'Sales' | 'MCP Servers' | 'Voice' | 'Memory & Knowledge';
 /* Integrations is ONE section of Settings: the Integrations screen, with its
    own draft and its own Save. */
-const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Integrations', 'MCP Servers', 'Voice', 'Memory & Knowledge'];
+const NAV_SECTIONS: Section[] = ['General', 'Prerequisites', 'Agents & Models', 'Autonomy & Budgets', 'Integrations', 'Sales', 'MCP Servers', 'Voice', 'Memory & Knowledge'];
 /** i18n key for each nav section's label — the Section values themselves stay
  *  as stable identifiers (tab state, deep links). */
 const NAV_SECTION_KEYS: Record<Section, string> = {
@@ -80,6 +81,7 @@ const NAV_SECTION_KEYS: Record<Section, string> = {
   'Agents & Models': 'settings.nav.agentsModels',
   'Autonomy & Budgets': 'settings.nav.autonomyBudgets',
   'Integrations': 'integrations.screen.title',
+  'Sales': 'Sales · Messenger',
   'MCP Servers': 'settings.nav.mcpServers',
   'Voice': 'settings.nav.voice',
   'Memory & Knowledge': 'settings.nav.memoryKnowledge'
@@ -802,7 +804,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                               {t('settings.general.telemetry')}
                             </span>
                             <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                              {t('settings.general.telemetryDesc', 'A few anonymous events (app opened, agent spawned, feature used) that help improve Munder Difflin. Never prompts, code, file paths or agent output. The full list is in TELEMETRY.md.')}
+                              {t('settings.general.telemetryDesc', 'A few anonymous events (app opened, agent spawned, feature used) that help improve Logica Virtual Office. Never prompts, code, file paths or agent output. The full list is in TELEMETRY.md.')}
                             </span>
                           </div>
                           <PixelButton variant={telemetryOn ? 'primary' : 'secondary'} size="sm" onClick={toggleTelemetry}>
@@ -1133,6 +1135,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
 
                   {/* Integrations keeps its own draft and its own Save. */}
                   {activeSection === 'Integrations' && <IntegrationsScreen config={config} />}
+                  {activeSection === 'Sales' && <SalesServerSettings />}
                   {/* MCP servers: the floor's defaults, then each agent's own grants. */}
                   {activeSection === 'MCP Servers' && (
                     <>
@@ -1267,8 +1270,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
         onClick={(e) => e.stopPropagation()}
         style={{
           width: activeSection === 'Integrations' ? 1120 : 840, maxWidth: '92vw', maxHeight: '88vh',
-          display: 'flex', flexDirection: 'column',
-          filter: 'drop-shadow(4px 4px 0 rgba(26, 19, 32, 0.25))'
+          display: 'flex', flexDirection: 'column'
         }}
       >
         <PixelPanel variant="dialog" title={modalTitle} noPadding style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', maxHeight: '88vh' }}>

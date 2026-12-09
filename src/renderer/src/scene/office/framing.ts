@@ -4,7 +4,7 @@
 // Pure: the floor (office/OfficeFloor.tsx) and the registry (office/themeRegistry.ts) read it.
 
 /** Fit the expanded Logica floor inside the existing office panel. */
-export const OFFICE_ART = { x: 0, y: 0, w: 992, h: 480 } as const;
+export const OFFICE_ART = { x: 0, y: 0, w: 1024, h: 576 } as const;
 export const OFFICE_FLOOR = OFFICE_ART;
 
 /**

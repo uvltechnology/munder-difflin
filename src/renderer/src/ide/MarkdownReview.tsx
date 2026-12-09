@@ -78,7 +78,7 @@ export function OutlinePane({ entries, source, activeIndex, onJump }: {
                 fontSize: e.level <= 2 ? 12 : 11.5,
                 fontWeight: e.level === 1 ? 600 : 400,
                 color: 'var(--cth-ink-900)',
-                background: active ? 'var(--cth-lemon-light)' : 'transparent',
+                background: active ? 'var(--cth-accent-soft)' : 'transparent',
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
               }}>
               {e.text || t('ide.md.untitledHeading')}

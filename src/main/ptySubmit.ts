@@ -116,7 +116,16 @@ export const OPEN_TURN_LOG_MS = 120_000;
 export const TYPE_BOX_WAIT_MS = 30_000;
 /** After /remote-control: how long its menu has to come up. */
 export const REMOTE_MENU_WAIT_MS = 12_000;
-const REMOTE_MENU_RE = /Esc to continue/;
+/** Only Claude's already-connected status menu, never a permission dialog sharing its footer. */
+function remoteStatusMenu(lines: string[]): boolean {
+  if (lines.some((line) => /Esc to continue/.test(line))) return true;
+  const text = lines.join('\n');
+  return /Remote Control/.test(text) && /This session is available/.test(text)
+    && /Disconnect this session/.test(text) && /Show QR code/.test(text)
+    && /Continue/.test(text) && /Esc to close/.test(text)
+    && !/CRITICAL SECURITY WARNING|Allow execution of|Allow once/i.test(text)
+    && !promptOnScreen(lines.filter((line) => !/Esc to close/.test(line)));
+}
 /**
  * A queued send waits while the agent's compaction runs (hookProof.ts compactRunningSince), at most this long
  * from its PreCompact: a CLI that dies mid compaction sends no end, and its queue must move again. God's own took 91 s
@@ -303,7 +312,16 @@ export class PtySubmitter {
     // time limit; a new process starts with no turn open. The receipt stays Queued.
     // Not Send now (idle false): the person chose to send into the turn, and Claude's own queue holds it.
     // Held here it did nothing at all (god, 22:09:29 IST).
-    const turn = needsBox(req) && !req.pressOnly && idle ? this.turnOpen(req, info) : false;
+    // Gemini has no safe mid-turn queue: even a renderer's Send now or a key-only
+    // retry must wait. A late receipt settles our own accepted paste without a key.
+    if (geminiQueued(req) && req.pressOnly) {
+      const typedAt = this.typedAts.get(req.ptyId);
+      if (typedAt !== undefined && proof.promptSeen(agentId, typedAt, promptTail(req.text))) {
+        this.deps.log({ kind: 'pty-submit', agentId: agentId ?? null, ptyId: req.ptyId, provider: req.provider, source: req.source, pressOnly: true, presses: 0, proof: 'hook', outcome: 'submitted', ms: 0 });
+        return { outcome: 'submitted', proof: 'hook', presses: 0, ms: 0 };
+      }
+    }
+    const turn = geminiQueued(req) || (needsBox(req) && !req.pressOnly && idle) ? this.turnOpen(req, info) : false;
     // The tail read held no prompt: the turn reads as closed and the send goes on, logged so that a send typed into
     // an open turn this way can be told apart (Kevin).
     if (turn === 'not-found') this.deps.log({ kind: 'pty-submit', agentId: agentId ?? null, ptyId: req.ptyId, provider: req.provider, source: req.source, note: 'open-turn: not found in tail' });
@@ -313,7 +331,7 @@ export class PtySubmitter {
         this.openTurnLogged.set(req.ptyId, this.now());
         this.deps.log({ kind: 'pty-submit', agentId: agentId ?? null, ptyId: req.ptyId, provider: req.provider, source: req.source, chars: req.text.length, readiness, presses: 0, proof: 'none', outcome: 'held', reason: 'open-turn', ms: 0 });
       }
-      return { outcome: 'held', proof: 'none', presses: 0, ms: 0 };
+      return { outcome: 'held', proof: 'none', presses: 0, ms: 0, ...(geminiQueued(req) ? { reason: 'open-turn' } : {}) };
     }
     this.openTurnLogged.delete(req.ptyId);
     // Codex keeps what is typed while its launch turn runs and puts it back in its box when the turn ends, unsent: the
@@ -340,6 +358,13 @@ export class PtySubmitter {
     let began = false;
     // Why the typing was held, when it is: said in the log line (Kevin, O50).
     let heldWhy = 'not-safe';
+    const geminiBusy = (): boolean => {
+      if (!geminiQueued(req)) return false;
+      const current = this.deps.info(req.ptyId);
+      if (!current || current.pid !== info.pid) { heldWhy = 'process-changed'; return true; }
+      if (this.turnOpen(req, current) === true) { heldWhy = 'open-turn'; return true; }
+      return false;
+    };
     // A PROMPT THAT ASKS THE PERSON (trigger-prompt-058, god, 9 Nov 2026): the screen says it when it can be read
     // (promptOnScreen); a screen that cannot be read (no window, not drawn at the process grid) leaves it to the
     // agent's hooks (HookProofRecord.askOpen: a permission or a question opened and not answered).
@@ -371,6 +396,7 @@ export class PtySubmitter {
         heldWhy = this.deps.holdReason?.(agentId) ?? 'input-held';
         if (this.deps.inputHeld?.(agentId)) return false;
         const p = await probe();
+        if (geminiBusy()) return false;
         // No window (Claude in the office): the agent's hooks are the only word on a prompt that asks the person.
         if (p === undefined) { if (!asking(p)) return true; heldWhy = 'prompt-pending'; return false; }
         heldWhy = p === null ? 'screen-unread' : !p.safe ? 'draft-or-menu' : 'codex-screen';
@@ -385,6 +411,7 @@ export class PtySubmitter {
         if (this.isWithdrawn(req)) return false;
         if (this.deps.inputHeld?.(agentId)) return false;
         const p = await probe();
+        if (geminiBusy()) return false;
         // No Enter into a prompt that asks the person, ever: it would answer it (trigger-prompt-058).
         if (asking(p)) return false;
         if (p === undefined) return true;
@@ -491,22 +518,27 @@ export class PtySubmitter {
    * input box, and the next one was typed onto it: one Enter sent both as one
    * prompt with no break. Before typing, that text, when the screen shows it
    * still there, gets one Enter. False while it stays: nothing is typed onto
-   * it, and the queue tries again on its next pass. A screen that cannot be
-   * read, or a box without it, types as before.
+   * it, and the queue tries again on its next pass. An unreadable box stays
+   * held until prompt proof or a readable safe composer resolves ownership.
    */
   private async earlierSendClear(req: PtySubmitRequest, info: PtyInfo, grid: { cols: number; rows: number }): Promise<boolean> {
     const left = this.unproved.get(req.ptyId);
     if (!left) return true;
     if (left.pid !== info.pid) { this.unproved.delete(req.ptyId); return true; }
+    const priorTaken = (): boolean => {
+      if (!this.deps.proof.promptSeen(req.agentId, left.typedAt, promptTail(left.text))) return false;
+      this.unproved.delete(req.ptyId); return true;
+    };
     const inBox = async (): Promise<boolean | null> => {
       const lines = (await this.deps.probe(req.ptyId, grid).catch(() => null))?.lines;
       return lines ? submitStillPending(lines, left.text) : null;
     };
     // Never typed onto text in the box (Pam b8r6, cycle 6: B went in after A, one prompt). The earlier send is
-    // let go only when its CLI reported it, or the box is seen empty; with no window, nobody can see a box.
-    if (this.deps.proof.promptSeen(req.agentId, left.typedAt, promptTail(left.text))) { this.unproved.delete(req.ptyId); return true; }
+    // let go only when its CLI reported it or the box is seen empty. An unseen
+    // previous paste stays held; typing new work onto it could fuse two orders.
+    if (priorTaken()) return true;
     const seen = await this.deps.probe(req.ptyId, grid).catch(() => null);
-    if (seen === undefined) { this.unproved.delete(req.ptyId); return true; }
+    if (priorTaken()) return true;
     const raw = seen?.lines ? inputBoxText(seen.lines) : null;
     if (raw !== null && inputBoxEmpty(raw)) { this.unproved.delete(req.ptyId); return true; }
     // Something else in the box, or a box that cannot be read: held. Ours gets its one Enter below.
@@ -514,7 +546,16 @@ export class PtySubmitter {
     // Crossed out: never pressed; the next send waits until the person clears it or the CLI takes it.
     if (left.pressed || left.withdrawn || this.deps.inputHeld?.(req.agentId)) return false;
     const p = await this.deps.probe(req.ptyId, grid).catch(() => null);
-    if (p && !p.safe) return false;
+    // Probe awaits may expose a permission, new input, withdrawal, replacement
+    // process or late prompt proof. Recheck all ownership immediately before
+    // this recovery key; p.safe alone covers drafts/pickers, not CLI dialogs.
+    if (priorTaken()) return true;
+    if (!p?.safe || !p.lines || promptOnScreen(p.lines)) return false;
+    const currentRaw = inputBoxText(p.lines);
+    if (currentRaw === null || !boxHoldsTail(currentRaw, left.text, 'end')) return false;
+    if (left.pressed || left.withdrawn || this.isWithdrawn(req) || this.deps.inputHeld?.(req.agentId)
+      || this.deps.proof.askOpen(req.agentId) || this.deps.info(req.ptyId)?.pid !== left.pid) return false;
+    if (geminiQueued(req) && this.turnOpen(req, info) === true) return false;
     const res = this.deps.write(req.ptyId, left.key);
     if (!res.ok) return false;
     left.pressed = true;
@@ -600,7 +641,7 @@ export class PtySubmitter {
       }
       this.boxSince.delete(req.ptyId);
       // The /remote-control menu left up: ready, so leaveLateMenu closes it and the box comes back.
-      return needsBox(req) && p.lines.some((l) => REMOTE_MENU_RE.test(l)) ? 'menu' : null;
+      return needsBox(req) && p.safe && remoteStatusMenu(p.lines) ? 'menu' : null;
     }
     // A window whose screen cannot be read is not ready for /remote-control or a queued send: nothing is typed
     // blind there, and at READY_BOX_LIMIT_MS the log says unreadable, not no-box (Kevin). No window at all keeps
@@ -681,7 +722,7 @@ export class PtySubmitter {
       if (p === undefined) return;
       const lines = p?.lines;
       if (lines) readable = true;
-      if (lines?.some((l) => REMOTE_MENU_RE.test(l))) {
+      if (p?.safe && lines && remoteStatusMenu(lines) && !this.isWithdrawn(req)) {
         this.deps.write(req.ptyId, '\x1b');
         this.deps.log({ kind: 'remote-control-menu', agentId: req.agentId ?? null, ptyId: req.ptyId, ms: this.now() - started });
         return;
@@ -699,15 +740,15 @@ export class PtySubmitter {
    * until it has closed. No menu, nothing is pressed.
    */
   private async leaveLateMenu(req: PtySubmitRequest, grid: { cols: number; rows: number }): Promise<void> {
-    const lines = (await this.deps.probe(req.ptyId, grid).catch(() => null))?.lines;
-    if (!lines?.some((l) => REMOTE_MENU_RE.test(l))) return;
+    const p = await this.deps.probe(req.ptyId, grid).catch(() => null);
+    if (!p?.safe || !p.lines || !remoteStatusMenu(p.lines) || this.isWithdrawn(req)) return;
     const started = this.now();
     this.deps.write(req.ptyId, '\x1b');
     this.deps.log({ kind: 'remote-control-menu', agentId: req.agentId ?? null, ptyId: req.ptyId, late: true, source: req.source });
     while (this.now() - started < REMOTE_MENU_WAIT_MS) {
       await this.sleep(READY_POLL_MS);
       const now = (await this.deps.probe(req.ptyId, grid).catch(() => null))?.lines;
-      if (!now?.some((l) => REMOTE_MENU_RE.test(l))) return;
+      if (!now || !remoteStatusMenu(now)) return;
     }
   }
 }
@@ -721,6 +762,10 @@ const UNREADABLE = 'unreadable';
 function isWakeText(text: string): boolean {
   const ids = wakeIds(text);
   return ids.filed.length > 0 || ids.yours.length > 0;
+}
+
+function geminiQueued(req: PtySubmitRequest): boolean {
+  return req.provider === 'gemini' && (req.source === 'queue' || req.source === 'nudge');
 }
 
 function needsBox(req: PtySubmitRequest): boolean {

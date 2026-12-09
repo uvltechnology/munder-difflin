@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { HistoryItem, HistoryProvider } from '@shared/history';
 import { useRtl } from '@/i18n/useDirection';
 import { PixelButton } from './PixelButton';
+import { MarkdownPreview } from '@/markdown/MarkdownPreview';
+import { chatAfterBoundary, type ChatBoundary } from './newTaskChatModel';
 import {
   EMPTY_WINDOW,
   UNAVAILABLE_KEY,
@@ -48,7 +50,7 @@ export function HistoryRow({ item }: { item: HistoryItem }) {
     // A rule with the words in the middle, not dashes typed into the text.
     const rule: CSSProperties = { flex: 1, height: 1, background: 'var(--cth-ink-300)' };
     return (
-      <div data-kind="system" title={when} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', fontSize: 11, color: 'var(--cth-ink-500)', fontFamily: 'var(--cth-font-ui)' }}>
+      <div data-kind="system" title={when} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', fontSize: 12, color: 'var(--cth-ink-500)', fontFamily: 'var(--cth-font-ui)' }}>
         <span style={rule} />
         <span dir={rtl ? 'auto' : undefined}>{COMPACTED.has(item.text) ? t('history.compacted') : item.text}</span>
         {clock && <span style={{ fontFamily: 'var(--cth-font-mono)' }}>{clock}</span>}
@@ -60,7 +62,7 @@ export function HistoryRow({ item }: { item: HistoryItem }) {
     return (
       <div data-kind="tool" title={when} style={{
         display: 'flex', gap: 6, alignItems: 'baseline', padding: '2px 10px 2px 18px',
-        fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)', minWidth: 0
+        fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-500)', minWidth: 0
       }}>
         <span aria-hidden style={{ flexShrink: 0 }}>›</span>
         <span dir="ltr" style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.text}</span>
@@ -69,7 +71,7 @@ export function HistoryRow({ item }: { item: HistoryItem }) {
     );
   }
   const prompt = item.kind === 'user';
-  const tag: CSSProperties = { fontFamily: 'var(--cth-font-display)', fontSize: 8, lineHeight: '14px', padding: '1px 5px 0', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)' };
+  const tag: CSSProperties = { fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '15px', padding: '1px 5px 0', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)' };
   return (
     <div data-kind={item.kind} style={{
       margin: '6px 8px', padding: '6px 10px 8px',
@@ -79,12 +81,11 @@ export function HistoryRow({ item }: { item: HistoryItem }) {
         <span style={{ ...tag, color: 'var(--cth-ink-900)', background: prompt ? 'var(--cth-sky-light)' : 'var(--cth-mint-light)' }}>
           {t(prompt ? 'history.prompt' : 'history.reply')}
         </span>
-        {clock && <span title={when} style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)' }}>{clock}</span>}
+        {clock && <span title={when} style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-500)' }}>{clock}</span>}
       </div>
-      {/* The conversation stays as written. */}
-      <div dir={rtl ? 'auto' : undefined} style={{ fontSize: 13, lineHeight: '18px', color: 'var(--cth-ink-900)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' }}>
-        {item.text}
-        {item.truncated && <small style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}> {t('history.cut')}</small>}
+      <div dir={rtl ? 'auto' : undefined} style={{ fontSize: prompt ? 13 : 14, lineHeight: prompt ? '18px' : '1.65', color: 'var(--cth-ink-900)', whiteSpace: prompt ? 'pre-wrap' : 'normal', overflowWrap: 'anywhere', userSelect: 'text' }}>
+        {prompt ? item.text : <MarkdownPreview source={item.text} variant="card" />}
+        {item.truncated && <small style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}> {t('history.cut')}</small>}
       </div>
     </div>
   );
@@ -115,7 +116,7 @@ export function HistoryList({ win, first, last, padTop, padBottom, loading, foll
     <>
       <div style={{ display: 'flex', justifyContent: 'center', padding: 6 }}>
         {win.atStart
-          ? <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>{t('history.start')}</span>
+          ? <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{t('history.start')}</span>
           : button(t('history.loadOlder'), onLoadOlder, loading)}
       </div>
       {win.items.length === 0 && <div style={state}>{t('history.empty')}</div>}
@@ -139,9 +140,10 @@ export function HistoryList({ win, first, last, padTop, padBottom, loading, foll
 
 export interface HistoryViewProps {
   agentId: string;
+  startAfter?: ChatBoundary | null;
 }
 
-export function HistoryView({ agentId }: HistoryViewProps) {
+export function HistoryView({ agentId, startAfter }: HistoryViewProps) {
   const { t } = useTranslation();
   const [win, setWin] = useState<HistoryWindow>(EMPTY_WINDOW);
   const [loading, setLoading] = useState(false);
@@ -307,7 +309,8 @@ export function HistoryView({ agentId }: HistoryViewProps) {
     setScrollTop(el.scrollTop);
   };
 
-  const hs = win.items.map((i) => heights.current.get(i.id) ?? EST_ROW);
+  const displayed = chatAfterBoundary(win, startAfter);
+  const hs = displayed.items.map((i) => heights.current.get(i.id) ?? EST_ROW);
   const range = visibleRange(hs, scrollTop, viewport || 600);
   // Following means: the window reaches the live end AND the view is at the bottom.
   const following = win.live && atBottom;
@@ -329,7 +332,7 @@ export function HistoryView({ agentId }: HistoryViewProps) {
       }}
     >
       <HistoryList
-        win={win}
+        win={displayed}
         first={range.first}
         last={range.last}
         padTop={range.padTop}
@@ -342,7 +345,7 @@ export function HistoryView({ agentId }: HistoryViewProps) {
     </div>
       {/* Where it is read from, which the fork leaves out (P5). */}
       {win.fileId && win.provider && (
-        <div style={{ padding: '6px 10px', fontSize: 11, color: 'var(--cth-ink-500)', background: 'var(--cth-cream-100)', boxShadow: 'inset 0 1px 0 var(--cth-ink-300)', flexShrink: 0 }}>
+        <div style={{ padding: '6px 10px', fontSize: 12, color: 'var(--cth-ink-500)', background: 'var(--cth-cream-100)', boxShadow: 'inset 0 1px 0 var(--cth-ink-300)', flexShrink: 0 }}>
           {t('history.footer', { engine: ENGINE[win.provider] })}
         </div>
       )}

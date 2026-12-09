@@ -453,7 +453,7 @@ function Tooltip({ x, y, wrap, children }: { x: number; y: number; wrap: { w: nu
       position: 'absolute', left: Math.max(6, left), top: flipUp ? undefined : y + 14,
       bottom: flipUp ? wrap.h - y + 14 : undefined,
       width: W, padding: 8, pointerEvents: 'none', zIndex: 5,
-      background: 'var(--cth-cream-50)', boxShadow: '2px 2px 0 var(--cth-ink-900), inset 0 0 0 1px var(--cth-ink-300)'
+      background: 'var(--cth-cream-50)', boxShadow: 'var(--cth-shadow-md), inset 0 0 0 1px var(--cth-ink-300)'
     }}>{children}</div>
   );
 }

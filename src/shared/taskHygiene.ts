@@ -88,6 +88,8 @@ export interface HygieneCard {
   completedAt?: unknown;
   doneAt?: unknown;
   humanQA?: unknown;
+  isMainTask?: unknown;
+  parentTaskId?: unknown;
 }
 
 export interface HygieneAsk {
@@ -172,6 +174,7 @@ export function staleDays(card: HygieneCard, cfg: TaskHygieneConfig, now: number
 }
 
 export function isStale(card: HygieneCard, cfg: TaskHygieneConfig, now: number): boolean {
+  if (card.isMainTask === true || card.parentTaskId) return false;
   return staleDays(card, cfg, now) !== null;
 }
 
@@ -187,6 +190,9 @@ export function askNagDays(card: HygieneCard, cfg: TaskHygieneConfig, now: numbe
 
 /** Why the card is due to leave the live ledger now, or null to keep it. */
 export function archiveReasonFor(card: HygieneCard, cfg: TaskHygieneConfig, now: number): ArchiveReason | null {
+  // Group lifecycle belongs to the whole-task actions. Card-level retention
+  // must never split a root from its active reports or silently hide its bag.
+  if (card.isMainTask === true || card.parentTaskId) return null;
   if (card.status === 'done') {
     const at = doneAt(card);
     return at !== null && now - at >= cfg.doneArchiveDays * DAY_MS ? 'done' : null;
@@ -221,17 +227,20 @@ export interface SweepPlan {
  *  is because there is no key to move it by. */
 export function planSweep(cards: HygieneCard[], cfg: TaskHygieneConfig, now: number): SweepPlan {
   const plan: SweepPlan = { archive: [], stampDone: [], stale: [], nags: [] };
+  const parents = new Set(cards.map(c => c.parentTaskId).filter(v => typeof v === 'string'));
   for (const card of cards) {
     const id = cardId(card);
     if (!id) continue;
-    const reason = archiveReasonFor(card, cfg, now);
+    const alias = (card as Record<string, unknown>).alias;
+    const container = parents.has(id) || typeof alias === 'string' && parents.has(alias);
+    const reason = container ? null : archiveReasonFor(card, cfg, now);
     if (reason) {
       const since = reason === 'done' ? doneAt(card)! : lastTouchedAt(card)!;
       plan.archive.push({ id, reason, note: archiveNote(reason, ageDays(since, now)) });
       continue;
     }
     if (card.status === 'done' && doneAt(card) === null) plan.stampDone.push(id);
-    if (isStale(card, cfg, now)) plan.stale.push(id);
+    if (!container && isStale(card, cfg, now)) plan.stale.push(id);
     const nag = askNagDays(card, cfg, now);
     if (nag !== null) plan.nags.push({ id, days: nag });
   }

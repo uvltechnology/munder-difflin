@@ -1,0 +1,7 @@
+import type {TikTokMarketingStatus} from '@shared/marketingJobs';
+import {formatManilaTime,type SocialIndicator} from './socialStatus';
+export function tiktokServerIndicator(status:TikTokMarketingStatus|null,connected:boolean):SocialIndicator{
+ const authorized=connected&&status?.state==='authorized'&&!!status.account,ready=authorized&&status?.postingReady===true,checked=status?.checkedAt;
+ const detail=!connected?'Connect Marketing on this desktop to read the server TikTok status.':!authorized?'Authorize the Logica account in the protected TikTok API panel.':ready?'TikTok Business API is ready for an exact approved MP4 post. Account and media are rechecked before publishing.':status?.blocker??'Verify media URL ownership and public posting readiness.';
+ return {tone:ready?'online':'attention',label:'TikTok: '+(ready?'API ready':authorized?'Account authorized':'API setup needed'),detail,transport:{tone:connected?'online':'offline',label:connected?'Connected':'Desktop not connected',detail:'Logica server / TikTok Business API'},access:{tone:ready?'online':'attention',label:ready?'Ready for approved video posts':'Posting setup needed',detail},account:{tone:authorized?'online':'attention',label:authorized?'Verified account':status?.account?'Last known account':'Not authorized',identity:status?.account?'@'+status.account.username:'',historical:!authorized&&!!status?.account,detail},lastVerified:checked?{label:formatManilaTime(new Date(checked).toISOString()),checkedAt:new Date(checked).toISOString()}:{label:'Not verified yet'},readyToPost:false};
+}

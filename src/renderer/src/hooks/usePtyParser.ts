@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useStore, type ToolKind, type StationKind } from '@/store/store';
 import { createAnsiStripper } from '@/components/ansiText';
+import { inferAgentProvider } from '../../../shared/agentProvider';
+import { openQuestions } from '@/store/openQuestions';
 
 // Tool call lines look like: `● Read SPEC.md`, `● Bash npm test`, `● Edit src/foo.ts`
 const TOOL_RE = /●\s+([A-Za-z][A-Za-z_]*)(?:\s+(.+))?/g;
@@ -59,6 +61,9 @@ export function usePtyParser(agentId: string) {
       window.clearTimeout(idleTimerRef.current);
     }
     idleTimerRef.current = window.setTimeout(() => {
+      const agent = useStore.getState().agents.find((a) => a.id === agentId);
+      if (agent && inferAgentProvider(agent.command, agent.provider) === 'gemini') return;
+      if (openQuestions.isOpen(agentId)) return;
       // No new tool calls for ~4 s → assume the model went idle
       updateAgent(agentId, {
         status: 'idle',
@@ -103,6 +108,13 @@ export function usePtyParser(agentId: string) {
     }
 
     // The "esc to interrupt" footer is only shown while a turn is in progress.
+    // Gemini can be silent throughout a model/tool call. Its hook events own
+    // status and action; Claude's terminal heuristics cannot end that turn.
+    const agent = useStore.getState().agents.find((a) => a.id === agentId);
+    if (agent && inferAgentProvider(agent.command, agent.provider) === 'gemini') { cancelIdle(); return; }
+    // A repaint and silence are not an answer. Keep the hook's question state
+    // authoritative until its actual completion, even for a previously armed timer.
+    if (openQuestions.isOpen(agentId)) { cancelIdle(); return; }
     const running = /esc to interrupt/i.test(text);
 
     let lastTool: string | null = null;

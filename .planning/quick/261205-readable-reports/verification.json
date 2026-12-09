@@ -1,0 +1,39 @@
+{
+  "focused": {
+    "tests": 77,
+    "pass": 77,
+    "fail": 0
+  },
+  "fullSuite": {
+    "summary": [
+      "\u2139 tests 1023",
+      "\u2139 pass 912",
+      "\u2139 fail 100",
+      "\u2139 skipped 11"
+    ],
+    "newFailures": 0,
+    "baselineFailures": 100
+  },
+  "native": {
+    "reportsTab": "verified visible",
+    "activeArchived": "verified visible",
+    "deliveryRunning": "verified visible",
+    "updatedReportIPC": "requires full app restart",
+    "expandedReader": "verified native",
+    "archiveRestore": "LVO-1 archived, Archived-only Remove observed, restored; Active 22 Archived 0",
+    "noBusinessAnswers": "No owner questions answered or memory requests sent by root"
+  },
+  "publication": "not requested; no commit, push or deployment",
+  "completionReview": "3 reviewers, 3 rounds plus bounded fix verification; zero remaining findings",
+  "activation": {
+    "date": "2026-12-06",
+    "ownerApproval": "Restart ngayon",
+    "profile": "LogicaVirtualOfficeDev",
+    "home": "D:/Logica Virtual Office",
+    "mainPid": 6424,
+    "staff": 13,
+    "nativeReports": "Real shared Markdown rendered, no restart warning",
+    "visibility": "Active3 Archived22 preserved",
+    "memoryRequests": "owner queued; no completion claim"
+  }
+}

@@ -103,7 +103,7 @@ export function ThreadsPanel({ agentId }: ThreadsPanelProps) {
                 display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left',
                 padding: '6px 10px', border: 'none', cursor: 'pointer', background: 'var(--cth-cream-200)',
                 fontFamily: 'var(--cth-font-display)', fontSize: 'var(--cth-text-display-sm)',
-                lineHeight: '14px', color: 'var(--cth-ink-900)', boxShadow: 'inset 0 -1px 0 var(--cth-ink-900)'
+                lineHeight: '14px', color: 'var(--cth-ink-900)', boxShadow: 'inset 0 -1px 0 var(--cth-ink-100)'
               }}
             >
               <span style={{ width: 12, flexShrink: 0 }}>{open ? '▾' : '▸'}</span>
@@ -156,7 +156,7 @@ export function ThreadsPanel({ agentId }: ThreadsPanelProps) {
                       resize: 'vertical', width: '100%', boxSizing: 'border-box', padding: '6px 8px',
                       fontFamily: 'var(--cth-font-ui)', fontSize: 13, lineHeight: '18px',
                       color: 'var(--cth-ink-900)', background: 'var(--cth-cream-50)',
-                      border: 'none', boxShadow: 'inset 0 0 0 2px var(--cth-ink-700)'
+                      border: 'none', boxShadow: 'inset 0 0 0 2px var(--cth-brand)'
                     }}
                   />
                   <div style={{ display: 'flex', justifyContent: 'flex-end' }}>

@@ -1,4 +1,10 @@
 import type { IntegrationActivityItem, IntegrationActivityKey } from '../shared/integrationActivity';
+import type { BrowserStatus, BrowserProvider } from '../shared/browserSession';
+import type { SalesRole,SalesStatus,SalesPage,SalesDetailResult,SalesConversation } from '../shared/salesInbox';
+import type {MarketingStatus,MarketingJob,MarketingPackage,MarketingMedia} from '../shared/marketingJobs';
+import type { TaskBagSnapshot, TaskBagAction, TaskBagMemorySource, AnswerContinuation } from '../shared/taskBags';
+import type { BrowserPostDraft } from '../shared/browserPosting';
+interface HumanQARef { q: string; askedAt?: string; nth?: number; labels?: string[] }
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { AttachWant } from '../shared/attachDialog';
 import type { AgentProvider } from '../shared/agentProvider';
@@ -727,6 +733,8 @@ const api = {
     pid: number;
     lastOutputAt: number;
     hasOutput: boolean;
+    /** A live question/approval owns this terminal; not a generic busy flag. */
+    questionOpen?: boolean;
     /** The process grid (autosend, 0.5.5). */
     cols?: number;
     rows?: number;
@@ -837,6 +845,7 @@ const api = {
    *  acquire whether this pty is paused at the card. */
   cliMissingState: (id: string): Promise<CliMissingState | null> =>
     ipcRenderer.invoke('pty:cliMissingState', id),
+  agentAIHealth: (): Promise<{ agents: Record<string, import('../shared/aiHealth').AIHealth> }> => ipcRenderer.invoke('ai:agentHealth'),
   /** Batch 2: installing, or signing in after the install. Null when setup is
    *  over (the agent started, the install failed back to the card). */
   onPtyCliSetup: (id: string, cb: (state: CliSetupState | null) => void): (() => void) => {
@@ -913,6 +922,29 @@ const api = {
   graphicsRestart: (): Promise<void> => ipcRenderer.invoke('graphics:restart'),
   updateConfig: (patch: Partial<HarnessConfig>): Promise<HarnessConfig> =>
     ipcRenderer.invoke('config:update', patch),
+  browserStatus: (): Promise<BrowserStatus> => ipcRenderer.invoke('browser:status'),
+  browserRememberConnection: (profile: string): Promise<BrowserStatus> => ipcRenderer.invoke('browser:rememberConnection', profile),
+  browserConnect: (profile: string): Promise<BrowserStatus> => ipcRenderer.invoke('browser:connect', profile),
+  browserOpen: (provider?: BrowserProvider): Promise<BrowserStatus> => ipcRenderer.invoke('browser:open', provider),
+  browserBackground: (): Promise<BrowserStatus> => ipcRenderer.invoke('browser:background'),
+  browserCancelPending: (revision: string): Promise<BrowserStatus> => ipcRenderer.invoke('browser:cancelPending', revision),
+  browserProviderConnect: (provider: BrowserProvider, profile: string): Promise<BrowserStatus> => ipcRenderer.invoke('browser:providerConnect', provider, profile),
+  browserProviderDisconnect: (provider: BrowserProvider): Promise<BrowserStatus> => ipcRenderer.invoke('browser:providerDisconnect', provider),
+  browserCheck: (): Promise<BrowserStatus> => ipcRenderer.invoke('browser:check'),
+  browserDisconnect: (): Promise<BrowserStatus> => ipcRenderer.invoke('browser:disconnect'),
+  browserAccount: (provider: BrowserProvider): Promise<BrowserStatus> => ipcRenderer.invoke('browser:account', provider),
+  hiveTaskBags: (): Promise<TaskBagSnapshot> => ipcRenderer.invoke('hive:taskBags'),
+  hivePostingPick: (root: string, id: string): Promise<string[]> => ipcRenderer.invoke('hive:postingPick', root, id),
+  hivePostingPreview: (root: string, id: string, rel: string): Promise<{ ok: true; bytes: Uint8Array<ArrayBuffer>; mime: string; sha256: string } | { ok: false; error: string }> => ipcRenderer.invoke('hive:postingPreview', root, id, rel),
+  hivePostingSave: (root: string, id: string, revision: string, draft: BrowserPostDraft, approve: boolean, reviewedMedia: Record<string, string>): Promise<TaskBagSnapshot> => ipcRenderer.invoke('hive:postingSave', root, id, revision, draft, approve, reviewedMedia),
+  hivePostingAssign: (root: string, id: string, revision: string): Promise<TaskBagSnapshot> => ipcRenderer.invoke('hive:postingAssign', root, id, revision),
+  hiveDownloadTaskBagPdf: (root: string, id: string, revision: string, envelopeId?: string): Promise<{ saved: boolean; path?: string }> => ipcRenderer.invoke('hive:downloadTaskBagPdf', root, id, revision, envelopeId),
+  hiveEditTaskBag: (id: string, revision: string, action: TaskBagAction): Promise<TaskBagSnapshot> => ipcRenderer.invoke('hive:editTaskBag', id, revision, action),
+  hiveCreateTaskBag: (title: string, description: string, officeRoot: string): Promise<{ id: string; snapshot: TaskBagSnapshot }> => ipcRenderer.invoke('hive:createTaskBag', title, description, officeRoot),
+  hivePrepareTaskBagMemory: (id: string, revision: string): Promise<TaskBagMemorySource> => ipcRenderer.invoke('hive:prepareTaskBagMemory', id, revision),
+  hiveAnswerAndContinue: (taskId: string, ref: HumanQARef, answer: string, chosen?: number[], officeRoot?: string): Promise<AnswerContinuation> => ipcRenderer.invoke('hive:answerAndContinue', taskId, ref, answer, chosen, officeRoot),
+  hiveRetryAnswerDelivery: (taskId: string, officeRoot: string): Promise<AnswerContinuation> => ipcRenderer.invoke('hive:retryAnswerDelivery', taskId, officeRoot),
+  hiveQuestionsContext: (): Promise<{ root: string; tasks: unknown; bags: TaskBagSnapshot; registry: { godId: string | null; agents: Record<string, { name?: string; archived?: boolean; stopped?: boolean; isAssistant?: boolean }> } }> => ipcRenderer.invoke('hive:questionsContext'),
   /** Set or clear one agent's token cap against main's latest config. */
   setAgentTokenCap: (agentId: string, tokenCap?: number): Promise<HarnessConfig> =>
     ipcRenderer.invoke('config:setAgentTokenCap', agentId, tokenCap),
@@ -1077,6 +1109,9 @@ const api = {
   // ─── Hive (multi-agent coordination) ─────────────────────────────────────
   wakeAgent: (id: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('hive:wake', id),
   hiveRegistry: (): Promise<HiveRegistry> => ipcRenderer.invoke('hive:registry'),
+  officeWorkflow: (): Promise<import('../shared/officeWorkflow').OfficeSnapshot> => ipcRenderer.invoke('hive:officeWorkflow'),
+  officeReportFiles: (root: string): Promise<import('../main/reportFiles').ReportFileList> => ipcRenderer.invoke('hive:reportFiles', root),
+  officeReportRead: (root: string, rel: string): Promise<import('../main/reportFiles').ReportFileRead> => ipcRenderer.invoke('hive:reportRead', root, rel),
   /** Persist a hire/job role to hive registry.json + identity.md (no respawn). */
   hivePatchAgentRole: (id: string, role: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('hive:patchAgentRole', id, role),
@@ -1754,6 +1789,22 @@ const api = {
   // feature-detection (camelCase ↔ colon-channel), so its real path activates as-is.
   // Custom secrets (Keys & Secrets): names out, values in, never a value out.
   customSecretList: (): Promise<string[]> => ipcRenderer.invoke('customSecret:list'),
+  salesPair:(code:string):Promise<{ok:boolean}>=>ipcRenderer.invoke('sales:pair',code),
+  marketingPair:(code:string):Promise<{ok:boolean}>=>ipcRenderer.invoke('marketing:pair',code),
+  marketingDisconnect:():Promise<{ok:boolean}>=>ipcRenderer.invoke('marketing:disconnect'),
+  marketingStatus:():Promise<MarketingStatus>=>ipcRenderer.invoke('marketing:status'),
+  marketingList:(offset=0):Promise<{jobs:MarketingJob[];nextOffset:number|null}>=>ipcRenderer.invoke('marketing:list',offset),
+  marketingSave:(id:string|null,revision:number|null,pkg:MarketingPackage):Promise<{job:MarketingJob}>=>ipcRenderer.invoke('marketing:save',id,revision,pkg),
+  marketingApprove:(id:string,revision:number,hash:string):Promise<{job:MarketingJob}>=>ipcRenderer.invoke('marketing:approve',id,revision,hash),
+  marketingCancel:(id:string,revision:number):Promise<{job:MarketingJob}>=>ipcRenderer.invoke('marketing:cancel',id,revision),
+  marketingReconcile:(id:string,revision:number):Promise<{job:MarketingJob}>=>ipcRenderer.invoke('marketing:reconcile',id,revision),
+  marketingUpload:(bytes:Uint8Array,mime:string):Promise<{media:MarketingMedia}>=>ipcRenderer.invoke('marketing:upload',bytes,mime),
+  marketingPreview:(id:string):Promise<{mime:string;base64:string}>=>ipcRenderer.invoke('marketing:preview',id),
+  salesDisconnect:():Promise<{ok:boolean}>=>ipcRenderer.invoke('sales:disconnect'),
+  salesStatus:():Promise<SalesStatus>=>ipcRenderer.invoke('sales:status'),
+  salesQueue:(role:SalesRole,cursor?:string):Promise<SalesPage>=>ipcRenderer.invoke('sales:queue',role,cursor),
+  salesDetail:(role:SalesRole,id:string,before?:number):Promise<SalesDetailResult>=>ipcRenderer.invoke('sales:detail',role,id,before),
+  salesSeen:(role:SalesRole,id:string,seqs:number[]):Promise<SalesConversation>=>ipcRenderer.invoke('sales:seen',role,id,seqs),
   customSecretSet: (req: { name: string; value: string }): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('customSecret:set', req),
   customSecretRemove: (name: string): Promise<{ ok: boolean; error?: string }> =>

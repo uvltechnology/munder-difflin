@@ -3,19 +3,19 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 
-// Cream-paper light theme — kept in sync with the tuned light palette in
+// Logica light theme (white paper) — kept in sync with the tuned light palette in
 // PtyTerminalView.tsx. The old palette here used the dark-theme neon colours
 // (e.g. green #6BCF7F, yellow #FFD93D) which are near-invisible as foreground on
 // the cream background; these dark/deep inks read on cream, and the terminal's
 // `minimumContrastRatio` (below) keeps coloured backgrounds legible too.
 const theme = {
-  background: '#FCFAF0',
-  foreground: '#1A1320',
-  cursor: '#FF6B6B',
-  cursorAccent: '#FCFAF0',
-  selectionBackground: '#FFEC99',
-  selectionForeground: '#1A1320',
-  black:        '#1A1320',
+  background: '#FFFFFF',
+  foreground: '#1E1433',
+  cursor: '#6D3FC4',
+  cursorAccent: '#FFFFFF',
+  selectionBackground: '#E4DCF6',
+  selectionForeground: '#1E1433',
+  black:        '#1E1433',
   red:          '#D1453B',
   green:        '#20904B',
   yellow:       '#9C6B00',
@@ -30,7 +30,7 @@ const theme = {
   brightBlue:   '#3B7DC4',
   brightMagenta:'#9B72F2',
   brightCyan:   '#2BA89F',
-  brightWhite:  '#1A1320'
+  brightWhite:  '#1E1433'
 };
 
 export interface TerminalViewProps {

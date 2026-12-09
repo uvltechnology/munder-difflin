@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "feldt",
+    "name": "Feldt",
+    "character": "custom:logica-feldt",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-2170c378-f0dd-43bd-a1bc-75576b786604.png"
+  },
+  {
+    "slug": "tieria",
+    "name": "Tieria",
+    "character": "custom:logica-tieria",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-e2bc17c7-b753-4039-b68a-421c5696f664.png"
+  },
+  {
+    "slug": "aeolia",
+    "name": "Aeolia",
+    "character": "custom:logica-aeolia",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-f4c115f6-24b2-4e63-bb07-e7e10969da31.png"
+  },
+  {
+    "slug": "mileina",
+    "name": "Mileina",
+    "character": "custom:logica-mileina",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-47090112-50dc-4251-a807-286191c54293.png"
+  }
+]

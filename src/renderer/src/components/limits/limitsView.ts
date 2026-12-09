@@ -37,6 +37,15 @@ export function fullestWindow(e: EngineLimits, now: number): LimitWindow | null 
   return [...e.windows].filter((w) => live(w, now)).sort((a, b) => b.usedPercent - a.usedPercent || soon(a) - soon(b))[0] ?? null;
 }
 
+/** Installed engines keep their place while waiting for a usage reading.
+ *  A missing/expired window is a pending label, never a guessed percentage. */
+export function chipReadings(list: EngineLimits[], picked: readonly LimitEngine[], now: number): Array<{ e: EngineLimits; w: LimitWindow | null }> {
+  return picked.flatMap((engine) => {
+    const e = list.find((item) => item.engine === engine && item.state !== 'not-installed');
+    return e ? [{ e, w: fullestWindow(e, now) }] : [];
+  });
+}
+
 /** The engine closest to a limit, with that window. An engine whose last ask failed is left out: its figure is old. */
 export function closestEngine(list: EngineLimits[], now: number): { e: EngineLimits; w: LimitWindow } | null {
   let best: { e: EngineLimits; w: LimitWindow } | null = null;

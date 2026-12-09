@@ -39,7 +39,7 @@ export type QuestionEffect = 'open' | 'close' | null;
  *  a new one. They cover the dismissed menu, where no PostToolUse is sent. */
 export function questionEffect(event: string | undefined, tool: string | undefined): QuestionEffect {
   if (event === 'PreToolUse') return isHumanQuestionTool(tool) ? 'open' : null;
-  if (event === 'PostToolUse') return isHumanQuestionTool(tool) ? 'close' : null;
+  if (event === 'PostToolUse' || event === 'PostToolUseFailure') return isHumanQuestionTool(tool) ? 'close' : null;
   if (event === 'Stop' || event === 'UserPromptSubmit' || event === 'SessionStart') return 'close';
   return null;
 }

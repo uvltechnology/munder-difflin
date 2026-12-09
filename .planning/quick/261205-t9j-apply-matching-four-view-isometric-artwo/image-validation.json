@@ -1,0 +1,422 @@
+[
+  {
+    "name": "Sumeragi",
+    "asset": "sumeragi-isometric-v1.png",
+    "sha256": "fd3a8a8a612ef990677715da9542ac91dbd1335d8ae00daeb6269e7e9000092f",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 217,
+        "y": 20,
+        "width": 222,
+        "height": 564
+      },
+      "southwest": {
+        "x": 758,
+        "y": 21,
+        "width": 224,
+        "height": 563
+      },
+      "northeast": {
+        "x": 231,
+        "y": 677,
+        "width": 210,
+        "height": 577
+      },
+      "northwest": {
+        "x": 758,
+        "y": 679,
+        "width": 209,
+        "height": 575
+      }
+    }
+  },
+  {
+    "name": "Lockon",
+    "asset": "lockon-isometric-v1.png",
+    "sha256": "15b517d733274d6003d74e126a16a0fc73f0889a7c6005cad9c200d0fb03dc40",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 255,
+        "y": 18,
+        "width": 199,
+        "height": 569
+      },
+      "southwest": {
+        "x": 744,
+        "y": 18,
+        "width": 198,
+        "height": 569
+      },
+      "northeast": {
+        "x": 265,
+        "y": 682,
+        "width": 194,
+        "height": 565
+      },
+      "northwest": {
+        "x": 739,
+        "y": 682,
+        "width": 193,
+        "height": 565
+      }
+    }
+  },
+  {
+    "name": "Louise",
+    "asset": "louise-isometric-v1.png",
+    "sha256": "ffb524ff30080973d63b3ecc1b60905d698be886d5418ca35bb84485137e1763",
+    "size": [
+      1200,
+      1311
+    ],
+    "views": {
+      "southeast": {
+        "x": 220,
+        "y": 13,
+        "width": 212,
+        "height": 584
+      },
+      "southwest": {
+        "x": 757,
+        "y": 13,
+        "width": 218,
+        "height": 584
+      },
+      "northeast": {
+        "x": 230,
+        "y": 677,
+        "width": 207,
+        "height": 576
+      },
+      "northwest": {
+        "x": 751,
+        "y": 679,
+        "width": 211,
+        "height": 574
+      }
+    }
+  },
+  {
+    "name": "Ian",
+    "asset": "ian-isometric-v1.png",
+    "sha256": "e744b58c515c5aa6a820f8ba9d27e426bfbf353bb4b6205c09c1a703e7c2b526",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 256,
+        "y": 17,
+        "width": 188,
+        "height": 567
+      },
+      "southwest": {
+        "x": 757,
+        "y": 17,
+        "width": 189,
+        "height": 567
+      },
+      "northeast": {
+        "x": 257,
+        "y": 680,
+        "width": 192,
+        "height": 556
+      },
+      "northwest": {
+        "x": 752,
+        "y": 680,
+        "width": 191,
+        "height": 556
+      }
+    }
+  },
+  {
+    "name": "Feldt",
+    "asset": "feldt-isometric-v1.png",
+    "sha256": "ff7fff825d93265e7c98f3b3faa4bba85522bb4d03502b525e4558fbad95d51f",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 225,
+        "y": 15,
+        "width": 213,
+        "height": 565
+      },
+      "southwest": {
+        "x": 761,
+        "y": 15,
+        "width": 212,
+        "height": 565
+      },
+      "northeast": {
+        "x": 228,
+        "y": 682,
+        "width": 212,
+        "height": 558
+      },
+      "northwest": {
+        "x": 760,
+        "y": 682,
+        "width": 207,
+        "height": 558
+      }
+    }
+  },
+  {
+    "name": "Tieria",
+    "asset": "tieria-isometric-v1.png",
+    "sha256": "7beabf9717e1cd764528200b4e4fdc9c3ec9e31f2c098b9094aafd3cd64bc679",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 217,
+        "y": 22,
+        "width": 221,
+        "height": 560
+      },
+      "southwest": {
+        "x": 753,
+        "y": 22,
+        "width": 222,
+        "height": 560
+      },
+      "northeast": {
+        "x": 235,
+        "y": 687,
+        "width": 202,
+        "height": 548
+      },
+      "northwest": {
+        "x": 760,
+        "y": 686,
+        "width": 203,
+        "height": 549
+      }
+    }
+  },
+  {
+    "name": "Aeolia",
+    "asset": "aeolia-isometric-v1.png",
+    "sha256": "c62f8955592adbf3d6b7e17a02cc21b3290b60b9bcd480402fb0e301d9783c8a",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 249,
+        "y": 16,
+        "width": 203,
+        "height": 574
+      },
+      "southwest": {
+        "x": 747,
+        "y": 16,
+        "width": 202,
+        "height": 574
+      },
+      "northeast": {
+        "x": 254,
+        "y": 679,
+        "width": 195,
+        "height": 567
+      },
+      "northwest": {
+        "x": 749,
+        "y": 679,
+        "width": 194,
+        "height": 567
+      }
+    }
+  },
+  {
+    "name": "Mileina",
+    "asset": "mileina-isometric-v1.png",
+    "sha256": "13550c3d67eb6ae2d45e7a950c45f3026bbc91839b9cee56532a4ba41368d804",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 252,
+        "y": 15,
+        "width": 201,
+        "height": 575
+      },
+      "southwest": {
+        "x": 746,
+        "y": 15,
+        "width": 200,
+        "height": 574
+      },
+      "northeast": {
+        "x": 253,
+        "y": 680,
+        "width": 199,
+        "height": 567
+      },
+      "northwest": {
+        "x": 747,
+        "y": 680,
+        "width": 199,
+        "height": 567
+      }
+    }
+  },
+  {
+    "name": "Lichty",
+    "asset": "lichty-isometric-v1.png",
+    "sha256": "99ca1685f824223620f04339b91c69fcf7ce837b52ce262d945079587fc14ca3",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 249,
+        "y": 21,
+        "width": 191,
+        "height": 565
+      },
+      "southwest": {
+        "x": 759,
+        "y": 21,
+        "width": 190,
+        "height": 565
+      },
+      "northeast": {
+        "x": 258,
+        "y": 674,
+        "width": 187,
+        "height": 564
+      },
+      "northwest": {
+        "x": 754,
+        "y": 673,
+        "width": 187,
+        "height": 565
+      }
+    }
+  },
+  {
+    "name": "Wang Liu Mei",
+    "asset": "wang-liu-mei-isometric-v1.png",
+    "sha256": "93bbea38f501299ebbed729d90da05fa72c7bd920877c8adf8f573a20131e70e",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 194,
+        "y": 19,
+        "width": 243,
+        "height": 562
+      },
+      "southwest": {
+        "x": 758,
+        "y": 20,
+        "width": 246,
+        "height": 562
+      },
+      "northeast": {
+        "x": 203,
+        "y": 700,
+        "width": 239,
+        "height": 549
+      },
+      "northwest": {
+        "x": 754,
+        "y": 700,
+        "width": 237,
+        "height": 550
+      }
+    }
+  },
+  {
+    "name": "Marina",
+    "asset": "marina-isometric-v1.png",
+    "sha256": "80a9c6d566a32aa7063fbe4f811b12bb3f57f8ec7a4b9e4a8d868508c5ef33d6",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 192,
+        "y": 18,
+        "width": 232,
+        "height": 561
+      },
+      "southwest": {
+        "x": 765,
+        "y": 18,
+        "width": 243,
+        "height": 561
+      },
+      "northeast": {
+        "x": 219,
+        "y": 681,
+        "width": 209,
+        "height": 553
+      },
+      "northwest": {
+        "x": 765,
+        "y": 682,
+        "width": 215,
+        "height": 552
+      }
+    }
+  },
+  {
+    "name": "Graham",
+    "asset": "graham-isometric-v1.png",
+    "sha256": "8e9a098d9b62ad7cf3f89ba69000b0b11d54bf53f5345570e95297fa244bab65",
+    "size": [
+      1199,
+      1312
+    ],
+    "views": {
+      "southeast": {
+        "x": 223,
+        "y": 17,
+        "width": 215,
+        "height": 560
+      },
+      "southwest": {
+        "x": 756,
+        "y": 17,
+        "width": 219,
+        "height": 560
+      },
+      "northeast": {
+        "x": 230,
+        "y": 679,
+        "width": 208,
+        "height": 558
+      },
+      "northwest": {
+        "x": 758,
+        "y": 678,
+        "width": 210,
+        "height": 559
+      }
+    }
+  }
+]

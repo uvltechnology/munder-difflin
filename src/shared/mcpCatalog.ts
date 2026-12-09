@@ -82,6 +82,14 @@ export const MCP_CATALOG_CHECKED = '2026-10-14';
 /** The app's own servers. Only the four read only ones that shipped on are on;
  *  anything that writes, needs a secret or is new is off until a person says so. */
 export const MCP_CATALOG: McpCatalogEntry[] = [
+  ...(['facebook', 'instagram', 'tiktok', 'youtube'] as const).map(provider => ({
+    id: 'social-' + provider,
+    label: ({ facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' })[provider] + ' MCP',
+    description: 'Uses this platform in the Logica-owned saved browser session, with its own employee grant and account check. Sign in through Open Logica browser, then Use in background.',
+    // Main resolves these to independent, platform-bound bundled servers.
+    spec: { command: 'node', args: ['<app-browser-mcp>', '--provider', provider] },
+    tier: 'write' as const, defaultEnabled: false
+  })),
   // ─── Safe, read-only, no-secret — shipped ON ──────────────────────────────
   {
     id: 'sequential-thinking',

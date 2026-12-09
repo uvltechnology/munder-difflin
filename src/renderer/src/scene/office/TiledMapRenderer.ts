@@ -32,6 +32,8 @@ export interface TiledObject {
   y: number;
   width?: number;
   height?: number;
+  type?: string;
+  properties?: { name: string; type: string; value: string | number | boolean }[];
 }
 
 export interface TiledTilesetRef {
@@ -99,6 +101,10 @@ export class TiledMapRenderer {
 
   getSpawnPoint(name: string): Point | undefined { return this.spawnPoints.get(name); }
   getAllSpawnPoints(): Map<string, Point> { return this.spawnPoints; }
+  /** Raw objects of an object layer, e.g. the `props` layer the Logica scene draws. */
+  getObjects(layerName: string): TiledObject[] {
+    return this.findLayer(layerName, 'objectgroup')?.objects ?? [];
+  }
   getZone(name: string): ZoneRect | undefined { return this.zones.get(name); }
   getAllZones(): Map<string, ZoneRect> { return this.zones; }
 

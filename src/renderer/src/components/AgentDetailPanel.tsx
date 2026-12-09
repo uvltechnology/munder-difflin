@@ -21,12 +21,23 @@ import { Icon } from './Icon';
 import { AgentNameEditor } from './AgentNameEditor';
 import { useStore, type Agent } from '@/store/store';
 import { usePtyParser } from '@/hooks/usePtyParser';
+import { useOfficeActivity } from '@/store/officeActivity';
+import { officeActivityView } from './agentRow/officeActivityView';
+import { officeRoleOf } from '@shared/officeRoles';
+import { salesRoleFor } from '@shared/salesInbox';
+import { SalesConversations } from './sales/SalesConversations';
+import {MarketingPanel} from './marketing/MarketingPanel';
+import { AgentCrashNotice } from './AgentCrashNotice';
 
 export interface AgentDetailPanelProps {
   agent: Agent;
 }
 
 export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
+  const roomActivity = useOfficeActivity(s => s.byId[agent.id]);
+  const activity = officeActivityView(agent, roomActivity);
+  const officeRole = officeRoleOf({ ...agent, role: agent.description });
+  const position = officeRole?.title || agent.description?.split(/[.\r\n]/)[0]?.trim() || 'Team member';
   const { t } = useTranslation();
   // While the agent is being moved between offices its Kill is left out: it would be refused.
   const [openTerminalState, setOpenTerminalState] = useState<'idle' | 'opening' | 'ok' | 'error'>('idle');
@@ -84,7 +95,11 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
   const setFullscreen = useStore(s => s.setFullscreen);
   const fullscreenAgentId = useStore(s => s.fullscreenAgentId);
   const sidebarTab = useStore(s => s.sidebarTab);
+  const salesRole=salesRoleFor({...agent,role:agent.description});
+  const marketing=officeRole?.id==='social';
+  const activeTab=(sidebarTab==='conversations'&&!salesRole)||(sidebarTab==='marketing'&&!marketing)?'terminal':sidebarTab;
   const setSidebarTab = useStore(s => s.setSidebarTab);
+  const ceo = useStore(s => s.agents.find(a => a.isGod));
   const isReal = !!agent.ptyId;
   // While this agent is shown in the fullscreen overlay, the fullscreen view
   // owns the pty (it sizes it to fill the screen). Keeping the embedded terminal
@@ -145,7 +160,7 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
         display: 'flex', alignItems: 'center', gap: 8,
         padding: '6px 8px',
         background: 'var(--cth-cream-100)',
-        borderBottom: '1px solid var(--cth-ink-700)',
+        borderBottom: '1px solid var(--cth-ink-100)',
         flexShrink: 0
       }}>
         <div style={{
@@ -166,15 +181,19 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
               fontSize={10}
             />
           </div>
+          <div data-agent-position title={officeRole ? `${position} · ${officeRole.department}` : position}
+            style={{ marginTop: 2, fontSize: 11, lineHeight: '15px', fontWeight: 600, color: 'var(--cth-ink-700)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {position}
+          </div>
           <div style={{
             display: 'flex', gap: 6, alignItems: 'center', marginTop: 1,
             minWidth: 0, overflow: 'hidden'
           }}>
-            <PixelBadge status={agent.status} />
+            <PixelBadge status={activity?.status ?? agent.status} label={activity?.label} />
             <span style={{
               fontSize: 12, color: 'var(--cth-ink-500)',
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-            }}>{agent.project}</span>
+            }}>{activity?.detail ?? agent.project}</span>
           </div>
         </div>
         <PixelButton variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
@@ -235,16 +254,29 @@ export function AgentDetailPanel({ agent }: AgentDetailPanelProps) {
         }}>{openTerminalError}</div>
       )}
 
+      {ceo && (
+        <div style={{ padding: '7px 10px', borderBottom: '1px solid var(--cth-ink-100)', fontSize: 12, lineHeight: '17px' }}>
+          <div style={{ marginBottom: 5, color: 'var(--cth-ink-700)' }}>You are viewing {agent.name}'s workspace. Give new ideas and files to the CEO.</div>
+          <PixelButton variant="secondary" size="sm" onClick={() => {
+            const state = useStore.getState();
+            state.select(ceo.id);
+            state.requestCommandCenterTab('chat');
+          }}>Give CEO an idea</PixelButton>
+        </div>
+      )}
+
       {/* #7C — operator control (pause / halt / steer) for live agents */}
       {isReal && <AgentControlStrip agentId={agent.id} />}
 
       {/* Tabs */}
-      <SidebarTabs current={sidebarTab} accent={agent.accent} onChange={setSidebarTab} />
+      <SidebarTabs current={activeTab} accent={agent.accent} onChange={setSidebarTab} sales={!!salesRole} marketing={marketing} />
 
       {/* Active tab body — fills remaining space */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-        {sidebarTab === 'terminal' && (
-          isReal && agent.ptyId ? (
+        {activeTab==='marketing'&&marketing&&<MarketingPanel/>}
+        {activeTab === 'conversations' && salesRole && (fullscreenAgentId?<EmptyTab title="Client conversations">Client conversations are available in the focused Sales workspace.</EmptyTab>:<SalesConversations key={salesRole} role={salesRole}/>)}
+        {activeTab === 'terminal' && (
+          agent.exit?.verdict==='crashed'?<AgentCrashNotice key={agent.id} agent={agent}/>:isReal && agent.ptyId ? (
             isFullscreenedHere ? (
               <EmptyTab title={t('agentDetail.inFullscreen')}>
                 {t('agentDetail.fullscreenDesc')}

@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict'),load=require('./load-ts.cjs');
+test('only the documented Chrome extension key shape is accepted',()=>{const {browserConnectionKey}=load('src/shared/browserConnectionKey.ts');const key='a'.repeat(40);assert.equal(browserConnectionKey(key),key);assert.equal(browserConnectionKey('PLAYWRIGHT_MCP_EXTENSION_TOKEN="'+key+'"'),key);for(const text of ['password','https://example.com/?token='+key,'x\n'+key,'PLAYWRIGHT_MCP_EXTENSION_TOKEN=$(echo secret)'])assert.equal(browserConnectionKey(text),null);});

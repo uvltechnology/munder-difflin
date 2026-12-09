@@ -33,6 +33,10 @@ files:
 # resources dir (process.resourcesPath). It runs under `node`, NOT inside the
 # asar, so the office worker can invoke `node <resources>/md-slack-reply.cjs`.
 extraResources:
+  - from: resources/browser-guarded-mcp.cjs
+    to: browser-guarded-mcp.cjs
+  - from: resources/browser-mcp.cjs
+    to: browser-mcp.cjs
   - from: resources/md-slack-reply.cjs
     to: md-slack-reply.cjs
   # The keys and secrets helper: a running agent uses a key saved in Settings
@@ -54,6 +58,10 @@ extraResources:
     to: skills
 
 asarUnpack:
+  # The browser MCP runs in a child Node process and must resolve real files.
+  - "**/node_modules/@playwright/mcp/**"
+  - "**/node_modules/playwright/**"
+  - "**/node_modules/playwright-core/**"
   - "**/node_modules/node-pty/**"
   # better-sqlite3 is native (bindings/prebuild need the .node on the real FS).
   - "**/node_modules/better-sqlite3/**"

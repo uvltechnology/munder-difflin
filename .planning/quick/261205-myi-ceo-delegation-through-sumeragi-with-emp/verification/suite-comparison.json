@@ -1,0 +1,17 @@
+{
+  "baseline_summary": [
+    "# tests 924",
+    "# pass 813",
+    "# fail 100",
+    "# skipped 11"
+  ],
+  "current_summary": [
+    "# tests 941",
+    "# pass 830",
+    "# fail 100",
+    "# skipped 11"
+  ],
+  "new_failures": [],
+  "resolved_failures": [],
+  "same_failure_titles": 99
+}

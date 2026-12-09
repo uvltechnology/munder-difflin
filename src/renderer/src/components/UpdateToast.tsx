@@ -187,7 +187,7 @@ export function UpdateToast() {
       // so this and the approval toast stack instead of covering each other.
       maxWidth: 340,
       background: 'var(--cth-cream-50)',
-      boxShadow: '0 0 0 2px var(--cth-ink-900), 4px 5px 0 0 rgba(26,19,32,0.25)',
+      boxShadow: '0 0 0 1px var(--cth-brand), var(--cth-shadow-lg)',
       padding: '10px 12px',
       display: 'flex', flexDirection: 'column', gap: 8,
       fontFamily: 'var(--cth-font-ui)'

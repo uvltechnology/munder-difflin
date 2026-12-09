@@ -19,6 +19,8 @@
  * Everything here runs in the Electron main process.
  */
 import { officePaths } from '../core/paths';
+import { OFFICE_WORKFLOW_MD, officeRoleBrief } from '../shared/officeRoles';
+import { applyOfficeMessage, officeTaskViews, officeFollowUps, officeManager, officeMessageKind, type OfficeTask, type OfficeSnapshot } from '../shared/officeWorkflow';
 import { agentIdentity, HIVE_IDENTITY_FILE, writeCursorIdentity } from '../core/agentIdentity';
 import { hookSockTooLong, shortHookSockPath } from '../core/hookSockPlace';
 import { PendingNotices, type DegradedNotice } from './degradedPending';
@@ -57,8 +59,14 @@ import {
   bridgeOf,
   type AgentProvider
 } from '../shared/agentProvider';
-import { MCP_CATALOG } from '../shared/mcpCatalog';
-import { cleanCustomMcp, customMcpKey, customMcpSpec, type AgentCustomMcpServer } from '../shared/agentMcp';
+import { type AgentCustomMcpServer } from '../shared/agentMcp';
+import { workerMcpServers, geminiMcpSettings } from './workerMcp';
+import { taskBagModel, taskBagMembers, type RawBagTask } from '../shared/taskBags';
+import { automaticTaskBags } from './automaticTaskBags';
+import { editTaskBag as applyTaskBagEdit, taskBagRevision, type TaskBagEdit } from './taskBagEdits';
+import { recoverBagTransaction, writeBagTransaction } from './taskBagTransaction';
+import { answerRecipient } from '../shared/askMeBadge';
+import { readLegacyMemory } from './legacyMemory';
 import { skillsOffSettings } from '../shared/agentSkills';
 import { selectBroadcastTargets, heldBroadcastSkips } from '../shared/broadcast';
 import { preferredAgentRole } from '../shared/agentRole';
@@ -84,6 +92,8 @@ import { sectionsNeedSort } from './reflect';
 import { HANDOFF_FILE, HANDOFF_MAX_SECTIONS, handoffSeed } from '../shared/handoff';
 import { HIVE_COMPACT_SCRIPT } from '../shared/hiveCompact';
 import { MD_LIMITS_SCRIPT, MD_MODELS_SCRIPT } from '../shared/mdLimitsScript';
+import { MD_SOCIAL_SCRIPT } from '../shared/mdSocialScript';
+import { MD_MARKETING_SCRIPT } from '../shared/mdMarketingScript';
 import { limitsSummary } from '../shared/limitsText';
 import type { UsageLimitsSnapshot } from '../shared/usageLimits';
 import { cleanWorkId } from '../shared/workId';
@@ -205,6 +215,10 @@ export interface HiveTask {
    *  proceed with the human's input (status goes blocked); the harness UI
    *  fills in {a}. The full history stays on the card forever. */
   humanQA?: HumanQA[];
+  parentTaskId?: string;
+  isMainTask?: boolean;
+  taskBagArchivedAt?: string | null;
+  answerDelivery?: { id: string; recipient: string; question: string; answer: string; state: 'pending' | 'queued' | 'failed'; answeredAt: string };
   /** Outcome summary, surfaced by the Slack done-notifier when this card reaches
    *  'done'. Optional; the notifier falls back to description/title. */
   result?: string;
@@ -616,6 +630,12 @@ export function isoTimeOrNull(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
+interface OfficePendingEvent {
+  key: string; source: string; taskId: string; assignmentKey: string; nextAssignmentKey: string;
+  message: HiveMessage; receivedAt: string; stage: 'pending' | 'delivered' | 'applied';
+}
+class OfficeWorkflowRetry extends Error {}
+
 export class HiveManager {
   /** Lazily resolves harnessHome so the hive follows config changes. */
   private getHome: () => string | null;
@@ -793,10 +813,12 @@ export class HiveManager {
    *  stamped against the cards on disk (startedAt, doneAt, reopenedAt,
    *  updatedAt; 0.5.3 date filter). */
   private writeLedger(path: string, current: unknown, cards: unknown[]): unknown[] {
-    const keyed = assignTicketKeys(cards, this.ticketMeta(current), this.archivedTasks());
+    const deleted = this.deletedTaskIds();
+    cards = cards.filter(card => !card || typeof card !== 'object' || (!deleted.has(String((card as any).id)) && !deleted.has(String((card as any).alias))));
+    const keyed = this.keyAndGroupTasks(cards, this.ticketMeta(current));
     const base = current && typeof current === 'object' && !Array.isArray(current) ? current as Record<string, unknown> : {};
     const prev = Array.isArray(base.tasks) ? base.tasks as unknown[] : [];
-    const { tasks } = stampTaskTimes(prev, keyed.tasks, new Date().toISOString());
+    const { tasks } = stampTaskTimes(prev, keyed.tasks, this.officeTaskStamp ?? new Date().toISOString());
     this.writeJson(path, { ...base, tasks, ticket: keyed.meta });
     if (path === this.livePath()) this.tasksSeen = tasks;
     return tasks;
@@ -804,6 +826,14 @@ export class HiveManager {
   private livePath(): string | null {
     const root = this.root();
     return root ? join(root, 'tasks.json') : null;
+  }
+
+  private keyAndGroupTasks(cards: unknown[], meta: TicketMeta) {
+    const archive = this.archivedTasks(), keyed = assignTicketKeys(cards, meta, archive);
+    const saved = new Set(readLegacyMemory(dirname(this.root()!)).collections.flatMap(c => c.taskIds));
+    const grouped = automaticTaskBags(keyed.tasks, this.registry().godId ?? 'god', saved);
+    const final = assignTicketKeys(grouped, keyed.meta, archive);
+    return { ...final, changed: keyed.changed || final.changed || !isDeepStrictEqual(keyed.tasks, grouped) };
   }
 
   /** Agents edit tasks.json by hand. On each router tick, when the file has
@@ -815,6 +845,7 @@ export class HiveManager {
   private tasksSeenMtime = 0;
   private tasksSeen: unknown[] | undefined;
   keyAgentTasks(): number {
+    this.recoverTaskBagWrite();
     const root = this.root();
     if (!root) return 0;
     const path = join(root, 'tasks.json');
@@ -825,7 +856,7 @@ export class HiveManager {
     try { current = JSON.parse(readFileSync(path, 'utf8')); } catch { return 0; } // mid write or hand broken: next tick
     const cards = current && typeof current === 'object' && Array.isArray((current as { tasks?: unknown }).tasks) ? (current as { tasks: unknown[] }).tasks : null;
     if (!cards) { this.tasksSeenMtime = mtime; return 0; }
-    const keyed = assignTicketKeys(cards, this.ticketMeta(current), this.archivedTasks());
+    const keyed = this.keyAndGroupTasks(cards, this.ticketMeta(current));
     const hasMeta = !!(current as { ticket?: unknown }).ticket;
     const stamped = this.tasksSeen ? stampTaskTimes(this.tasksSeen, keyed.tasks, new Date().toISOString()) : { tasks: keyed.tasks, changed: false };
     this.tasksSeen = stamped.tasks;
@@ -1060,7 +1091,7 @@ export class HiveManager {
       writeFileSync(p, text, 'utf8');
       if (!win) chmodSync(p, 0o755);
     };
-    for (const [name, text] of [['md-limits', MD_LIMITS_SCRIPT], ['md-models', MD_MODELS_SCRIPT]] as const) {
+    for (const [name, text] of [['md-limits', MD_LIMITS_SCRIPT], ['md-models', MD_MODELS_SCRIPT], ['md-social', MD_SOCIAL_SCRIPT],['md-marketing',MD_MARKETING_SCRIPT]] as const) {
       const script = join(root, 'bin', `${name}.cjs`);
       const launcher = join(dir, win ? `${name}.cmd` : name);
       const body = win
@@ -1798,9 +1829,9 @@ export class HiveManager {
               env.OPENCODE_CONFIG_DIR = this.installOpenCodePlugin(dir, opts.theme);
             }
             else if (desc.shim === 'gemini') {
-              // Point only this worker at a per-agent system settings file so
-              // the bridge is trusted and ~/.gemini/settings.json stays untouched.
-              env.GEMINI_CLI_SYSTEM_SETTINGS_PATH = this.installGeminiHooks(dir);
+              // Use Gemini's ordinary user layer. System settings require an
+              // administrator-owned file and are rejected for app-owned folders.
+              env.GEMINI_CLI_HOME = this.installGeminiHooks(dir, opts.mcpDefaults ?? {}, opts.customMcp);
             }
             else if (desc.shim === 'grok') {
               this.installGrokHooks();
@@ -2413,35 +2444,8 @@ export class HiveManager {
     cfg: McpDefaultsMap,
     custom?: AgentCustomMcpServer[]
   ): Record<string, { command: string; args: string[]; env?: Record<string, string> }> {
-    const out: Record<string, { command: string; args: string[]; env?: Record<string, string> }> = {};
-    for (const e of MCP_CATALOG) {
-      const consented = cfg?.[e.id]?.enabled;
-      const enabled = consented ?? e.defaultEnabled;
-      if (!enabled) continue;
-      // Defense-in-depth: a write/secret server requires an EXPLICIT opt-in; it can
-      // never ride in on a default (the catalog already ships these OFF, but this
-      // guards a hand-edited/partial mcpDefaults map too).
-      if (e.tier !== 'safe-readonly' && consented !== true) continue;
-      // Replace the `<cwd>` placeholder (filesystem/git) with the agent cwd at merge
-      // time so these stay strictly workspace-scoped.
-      const args = e.spec.args.map((a) => (a === '<cwd>' ? cwd : a));
-      // No `env`. The catalog's env block is the NAMES of the secrets a
-      // server reads, each with an empty value; written here it would hand
-      // the server an empty key over the one the agent's own environment
-      // holds. The server reads the agent's environment, as a custom one does.
-      out[`munder-${e.id}`] = { command: e.spec.command, args };
-    }
-    // 0.5.6, the agent file: this agent's own servers from outside the catalog.
-    // Each came in a file and runs a command here, so the bar is the one a
-    // write or secret server has: the literal `enabled: true`, never a default.
-    // Checked again on the way in (a hand edited config), and written under a
-    // key no catalog server can have. No `env`: the server reads the agent's.
-    for (const raw of custom ?? []) {
-      const server = cleanCustomMcp(raw);
-      if (!server || server.enabled !== true) continue;
-      out[customMcpKey(server.name)] = customMcpSpec(server, cwd);
-    }
-    return out;
+    const node = this.systemNode();
+    return workerMcpServers(cwd, cfg ?? {}, custom, { command: node ?? process.execPath, args: [officePaths().bundled('browser-mcp.cjs')], ...(!node ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {}) });
   }
 
   /**
@@ -2776,11 +2780,13 @@ export class HiveManager {
       sharedMemoryLine,
       knowledgeLine,
       capabilitiesLine,
+      'SERVER META API: all employees run md-marketing status before reporting Facebook/Instagram connection; md-social includes metaApi. Tokens live on the server, not local saved-key or legacy integration lists. Lichty prepares server drafts; the owner approves the exact revision in Marketing; only then may md-marketing execute run it. No browser fallback for FB/IG. SOCIAL MCP: every employee can run md-social --json for the live social directory, independently of API integrations. It names Facebook, Instagram, TikTok and YouTube servers, account evidence and actual granted worker IDs. Route account checks and approved posting through Sumeragi to Lichty; your own missing posting tools do not mean the office has no connection. Read LOGICA-WORKFLOW.md for destination and approval rules.',
       integrationsLine,
       automationsLine,
       ...godLines,
       ...spawnLines,
       roleLine,
+      ...(!meta.isAssistant && meta.role !== 'temp' ? [officeRoleBrief(meta)] : []),
       ownTempLine,
       runtimeLine,
       'CONTACTING THE USER: email, Slack direct messages, Telegram and other external channels are opt in. Contact the user there only if they explicitly chose that channel in onboarding or asked you to use it. A connected integration, saved credential, account email or known address is not consent. Without an explicit choice or request, keep updates and questions in the app. Reply to an incoming request in its originating channel and thread; that request does not authorize unrelated messages, another channel or recurring updates. Carry these limits into every task you delegate.',
@@ -2842,6 +2848,13 @@ export class HiveManager {
     // turning an id into a path.
     if (!isSafeMessageId(msg.id)) throw new Error(`hive: refusing an unsafe message id ${JSON.stringify(msg.id)}`);
     this.atomicWriteJson(join(inbox, `${msg.id}.json`), msg);
+    // Only a real outbox owner can originate employee evidence. UI/send callers
+    // may select a sender for ordinary mail, but cannot forge a status report.
+    const officeEvent = this.officeRoutingEvents.get(msg.id);
+    if (officeEvent && officeEvent.message.from === msg.from) {
+      try { this.finishOfficeEvent(officeEvent); }
+      catch { this.appendLog({ kind: 'office-report-error', id: msg.id, reason: 'Could not persist employee evidence' }); }
+    }
     try { if (!isTempAgentId(toId) && this.registry().agents[toId]?.role !== 'temp') this.demandWake?.(toId); } catch { /* mail is durable; the demand beat retries */ }
     return true;
   }
@@ -3071,7 +3084,7 @@ export class HiveManager {
   startRouter(intervalMs = 1500): void {
     if (this.routerTimer || !this.enabled()) return;
     this.routerTimer = setInterval(() => {
-      try { this.routeOnce(); } catch { /* keep the loop alive */ }
+      try { this.routeOnce(); this.followUpOfficeTasks(); } catch { /* keep the loop alive */ }
     }, intervalMs);
   }
   stopRouter(): void {
@@ -3082,6 +3095,7 @@ export class HiveManager {
     const root = this.root();
     if (!root) return 0;
     try { this.keyAgentTasks(); } catch { /* keying is best effort; routing must go on */ }
+    this.replayOfficeEvents();
     const agentsDir = join(root, 'agents');
     if (!existsSync(agentsDir)) return 0;
     let routed = 0;
@@ -3091,6 +3105,7 @@ export class HiveManager {
       for (const f of readdirSync(outbox)) {
         if (!f.endsWith('.json')) continue;
         const full = join(outbox, f);
+        let protectedDelivery = false;
         try {
           const raw = readFileSync(full, 'utf8');
           let partial: Partial<HiveMessage>;
@@ -3117,7 +3132,7 @@ export class HiveManager {
               repair: 'literal-line-break'
             });
           }
-          const msg = this.normalize(partial, id, { harnessId: true });
+          let msg = this.normalize(partial, id, { harnessId: true });
           msg.from = id; // sender is authoritative — the owning directory
           // 0.5.6 (founder, 17 Oct 2026): a temp works on one person's errand,
           // from Slack or from the app, so what it sends an agent is read now:
@@ -3127,7 +3142,14 @@ export class HiveManager {
           // began with a person's words: chat, Slack, an ASK ME answer
           // (setFounderTurn).
           if (msg.act === 'note' && (isTempAgentId(id) || this.isFounderTurn(id))) msg.act = 'inform';
-          this.routeMessage(msg);
+          const officeEvent = this.prepareOfficeEvent(msg, full, raw);
+          protectedDelivery = !!officeEvent;
+          if (officeEvent) msg = officeEvent.message;
+          if (officeEvent?.stage !== 'applied' && !this.officeEventDelivered(officeEvent)) {
+            if (officeEvent) this.officeRoutingEvents.set(msg.id, officeEvent);
+            try { this.routeMessage(msg); } finally { this.officeRoutingEvents.delete(msg.id); }
+            if (officeEvent && !this.officeEventDelivered(officeEvent)) throw new OfficeWorkflowRetry();
+          }
           const sent = join(outbox, '.sent', f);
           renameSync(full, sent); // archive, don't reprocess
           // The archive holds the message as routed, not the agent's draft: the
@@ -3135,8 +3157,12 @@ export class HiveManager {
           // floor scan's dedup by id still sees one message, and from and
           // created_at are filled for the per sender mail count. Best effort.
           try { this.atomicWriteJson(sent, msg); } catch { /* the raw draft stays archived */ }
+          if (officeEvent) { try { this.pruneOfficeEvent(officeEvent); } catch { /* durable receipt is pruned next tick */ } }
           routed++;
-        } catch {
+        } catch (error) {
+          // A protected workflow event could not be prepared/delivered. Its
+          // unchanged source draft is retried, never permanently quarantined.
+          if (error instanceof OfficeWorkflowRetry || protectedDelivery) continue;
           // A file we could not read or a delivery that threw. Quarantine so we
           // don't spin on it, and log the drop like the malformed json paths
           // above so the loss is observable (public #566). No error payload.
@@ -3178,6 +3204,283 @@ export class HiveManager {
    *  the same object, frozen all the way down.
    *  Every writer here copies before it changes a card (writeTasks, patchTask, patchTasks, the answers, the sweep); a
    *  reader that changed it in place would change every reader's board, so it throws instead. */
+  // Evidence is kept outside the agent-edited task ledger. Changing a task's
+  // label or inventing an officeReport field cannot become an employee report.
+  private officeRoutingEvents = new Map<string, OfficePendingEvent>();
+  private officeTaskStamp: string | null = null;
+  private lastOfficeFollowUp = 0;
+
+  private officeEvidencePath(): string {
+    const scope = createHash('sha256').update(this.root() ?? '').digest('hex').slice(0, 24);
+    return join(officePaths().userData(), 'logica-workflow', `${scope}.json`);
+  }
+
+  private officeEvidence(): Record<string, OfficeTask> {
+    this.recoverTaskBagWrite();
+    const file = this.officeEvidencePath();
+    if (!existsSync(file)) return {};
+    const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Employee evidence store is unreadable');
+    return value as Record<string, OfficeTask>;
+  }
+
+  private officeAssignmentKey(task: OfficeTask): string {
+    return createHash('sha256').update(JSON.stringify([task.id, task.assignee, task.createdAt,
+      task.title, task.description, task.reopenedAt].map((value) => value ?? ''))).digest('hex');
+  }
+
+  private officeEvents(): Record<string, OfficePendingEvent> {
+    this.recoverTaskBagWrite();
+    const file = this.officeEvidencePath().replace(/\.json$/, '.events.json');
+    if (!existsSync(file)) return {};
+    const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Workflow event journal is unreadable');
+    return value as Record<string, OfficePendingEvent>;
+  }
+
+  private writeOfficeEvents(events: Record<string, OfficePendingEvent>): void {
+    const file = this.officeEvidencePath().replace(/\.json$/, '.events.json');
+    mkdirSync(dirname(file), { recursive: true });
+    this.atomicWriteJson(file, events);
+  }
+
+  /** Written before delivery, while the router still holds the real source.
+   * Archived agent files are never scanned as newly trusted status evidence. */
+  private prepareOfficeEvent(message: HiveMessage, source: string, raw: string): OfficePendingEvent | null {
+    if (!officeMessageKind(message.body)) return null;
+    try {
+      const key = createHash('sha256').update(`${message.from}\0${source}\0${raw}`).digest('hex');
+      const events = this.officeEvents();
+      if (events[key]) return events[key];
+      const members = this.registry().agents;
+      if (message.to === 'god' || message.to === 'human') message = { ...message, to: this.registry().godId ?? 'god' };
+      const receivedAt = new Date().toISOString();
+      const tasks = this.officeTasks();
+      // Serialize a task's workflow transitions while storage recovers. In
+      // particular, a manager's real review may already reference a delivered
+      // employee report that has not finished materializing in the ledger.
+      const target = tasks.find((task) => task.id === message.work || task.alias === message.work);
+      if (target && Object.values(events).some((event) => event.taskId === target.id && event.stage !== 'applied')) throw new OfficeWorkflowRetry();
+      const next = applyOfficeMessage(tasks, message, members, receivedAt);
+      if (next === tasks) return null;
+      const index = next.findIndex((task, at) => task !== tasks[at]);
+      if (index < 0) return null;
+      const before = tasks[index];
+      const after = { ...next[index], ...(before.status === 'done' && next[index].status !== 'done' ? { reopenedAt: receivedAt } : {}) };
+      const event: OfficePendingEvent = { key, source, taskId: String(before.id),
+        assignmentKey: this.officeAssignmentKey(before), nextAssignmentKey: this.officeAssignmentKey(after),
+        message, receivedAt, stage: 'pending' };
+      this.writeOfficeEvents({ ...events, [key]: event });
+      return event;
+    } catch { throw new OfficeWorkflowRetry(); }
+  }
+
+  private officeEventDelivered(event: OfficePendingEvent | null | undefined): boolean {
+    if (!event) return false;
+    if (event.stage !== 'pending') return true;
+    const inbox = join(this.agentDir(event.message.to), 'inbox');
+    return existsSync(join(inbox, `${event.message.id}.json`)) || existsSync(join(inbox, '.done', `${event.message.id}.json`));
+  }
+
+  private finishOfficeEvent(event: OfficePendingEvent): void {
+    let events = this.officeEvents();
+    let current = events[event.key];
+    if (!current || !this.officeEventDelivered(current)) return;
+    if (current.stage === 'pending') {
+      current = { ...current, stage: 'delivered' };
+      this.writeOfficeEvents({ ...events, [current.key]: current });
+    }
+    if (current.stage === 'delivered') {
+      this.recordOfficeMessage(current);
+      events = this.officeEvents();
+      current = { ...current, stage: 'applied' };
+      this.writeOfficeEvents({ ...events, [current.key]: current });
+    }
+    this.pruneOfficeEvent(current);
+  }
+
+  private pruneOfficeEvent(event: OfficePendingEvent): void {
+    const events = this.officeEvents();
+    if (events[event.key]?.stage === 'applied' && !existsSync(event.source)) {
+      delete events[event.key];
+      this.writeOfficeEvents(events);
+    }
+  }
+
+  private replayOfficeEvents(): void {
+    try {
+      for (const event of Object.values(this.officeEvents())) {
+        try { this.finishOfficeEvent(event); } catch { /* protected event stays pending until storage recovers */ }
+      }
+    } catch { /* keep ordinary routing alive while the protected journal is unavailable */ }
+  }
+
+  private officeTasks(source?: OfficeTask[]): OfficeTask[] {
+    const ledger = this.tasks() as { tasks?: OfficeTask[] };
+    const raw = source ?? (Array.isArray(ledger?.tasks) ? ledger.tasks : []);
+    if (!raw.length) return [];
+    const evidence = this.officeEvidence();
+    return raw.filter((task) => task && typeof task === 'object').map((task) => {
+      const saved = evidence[String(task.id)];
+      // Pre-revision evidence stays historical until a fresh employee report;
+      // an upgrade must not bless a record against a changed assignment.
+      const owned = saved && saved.assignee === task.assignee && saved.assignmentKey === this.officeAssignmentKey(task) ? saved : undefined;
+      return { ...task, ...(owned?.officeReport ? { workflow: 'logica' } : {}), officeReport: owned?.officeReport ?? null, officeReview: owned?.officeReview ?? null, officeFollowUp: owned?.officeFollowUp ?? null };
+    });
+  }
+
+  private saveOfficeEvidence(task: OfficeTask, assignmentKey = this.officeAssignmentKey(task)): void {
+    const records = this.officeEvidence();
+    const previous = records[String(task.id)];
+    const history = Array.isArray(previous?.history) ? [...previous.history] : [];
+    if (previous?.officeReport && (previous.assignmentKey !== assignmentKey
+      || JSON.stringify(previous.officeReport) !== JSON.stringify(task.officeReport)
+      || JSON.stringify(previous.officeReview) !== JSON.stringify(task.officeReview))) {
+      const { history: _history, ...past } = previous;
+      history.push(past);
+    }
+    records[String(task.id)] = { assignmentKey, history, assignee: task.assignee, officeReport: task.officeReport ?? null, officeReview: task.officeReview ?? null, officeFollowUp: task.officeFollowUp ?? null };
+    const file = this.officeEvidencePath();
+    mkdirSync(dirname(file), { recursive: true });
+    this.atomicWriteJson(file, records);
+  }
+
+  private recordOfficeMessage(event: OfficePendingEvent): void {
+    const { message } = event;
+    const tasks = this.officeTasks();
+    const task = tasks.find((row) => row.id === event.taskId);
+    if (!task || ![event.assignmentKey, event.nextAssignmentKey].includes(this.officeAssignmentKey(task))) return;
+    const next = applyOfficeMessage(tasks, message, this.registry().agents, event.receivedAt);
+    // A previous attempt may have saved evidence before the kanban write
+    // failed. The same source must still converge the task status on retry.
+    const ownsMessage = (row: OfficeTask) => (row.officeReport as { messageId?: string } | null)?.messageId === message.id
+      || (row.officeReview as { messageId?: string } | null)?.messageId === message.id;
+    const changed = next.find((row, index) => row !== tasks[index]) ?? tasks.find((row) => row.id === event.taskId && ownsMessage(row));
+    if (!changed) return;
+    const state = officeTaskViews([{ ...changed, workflow: 'logica' }], this.registry().agents)[0]?.state;
+    const status = state === 'done' ? 'done' : state === 'blocked' ? 'blocked' : 'doing';
+    this.saveOfficeEvidence(changed, event.nextAssignmentKey);
+    // The normal kanban follows the workflow too; existing custom fields stay.
+    this.officeTaskStamp = event.receivedAt;
+    try { this.patchTask(String(changed.id), { workflow: 'logica', status } as Partial<HiveTask>); }
+    finally { this.officeTaskStamp = null; }
+    this.appendLog({ kind: 'office-report', taskId: changed.id, from: message.from, id: message.id });
+  }
+
+  officeWorkflowSnapshot(): OfficeSnapshot {
+    const members = this.registry().agents;
+    const snapshot: OfficeSnapshot = { members: Object.values(members).map((member) => ({ id: member.id, name: member.name, role: member.role, character: member.character,
+      isGod: member.isGod, isAssistant: member.isAssistant, archived: member.archived })), managerId: officeManager(members)?.id ?? null,
+      tasks: officeTaskViews(this.officeTasks(), members) };
+    // Redact every string before crossing the renderer boundary, including paths.
+    return JSON.parse(JSON.stringify(snapshot), (_key, value) => typeof value === 'string' ? redactSecrets(value) : value) as OfficeSnapshot;
+  }
+
+  private taskBagFiles(): Record<string, string> {
+    const root = this.root(); if (!root) throw new Error('Open an office first');
+    const evidence = this.officeEvidencePath();
+    return { live: join(root, 'tasks.json'), archive: join(root, 'tasks-archive.json'), evidence, events: evidence.replace(/\.json$/, '.events.json'), deleted: evidence.replace(/\.json$/, '.deleted.json') };
+  }
+  private recoverTaskBagWrite(): void {
+    let files: Record<string, string>;
+    // Legacy node-only hosts do not use protected office data. Electron registers paths before this class loads.
+    try { files = this.taskBagFiles(); } catch { return; }
+    const journal = files.evidence.replace(/\.json$/, '.bag-transaction.json');
+    if (existsSync(journal)) { recoverBagTransaction(journal, files); this.lastGoodTasks = null; }
+  }
+  private deletedTaskIds(): Set<string> {
+    this.recoverTaskBagWrite();
+    let file: string; try { file = this.taskBagFiles().deleted; } catch { return new Set(); }
+    if (!existsSync(file)) return new Set();
+    const value = JSON.parse(readFileSync(file, 'utf8'));
+    if (!Array.isArray(value.ids) || value.ids.some((id: unknown) => typeof id !== 'string')) throw new Error('Deleted-task records need review');
+    return new Set(value.ids);
+  }
+  private taskBagData() {
+    this.recoverTaskBagWrite(); const files = this.taskBagFiles();
+    const live = this.readLedgerForWrite(files.live) as Record<string, any>, archive = this.readLedgerForWrite(files.archive) as Record<string, any>;
+    if (!Array.isArray(live.tasks) || !Array.isArray(archive.tasks)) throw new Error('Task ledgers need review');
+    const all = [...live.tasks, ...archive.tasks] as RawBagTask[];
+    return { files, live, archive, all };
+  }
+  private taskBagFingerprint(all: RawBagTask[], id: string): string {
+    const ids = new Set(taskBagMembers(all, id).map(t => t.id));
+    return createHash('sha256').update(JSON.stringify([this.root(), taskBagRevision(all, id), Object.entries(this.officeEvidence()).filter(([key]) => ids.has(key)), Object.values(this.officeEvents()).filter(e => ids.has(e.taskId))])).digest('hex');
+  }
+  taskBagsSnapshot() {
+    this.keyAgentTasks();
+    const { all } = this.taskBagData(), members = this.registry().agents, manager = officeManager(members);
+    const savedIds = new Set(readLegacyMemory(dirname(this.root()!)).collections.flatMap(c => c.taskIds));
+    const visible = all.filter(t => !savedIds.has(t?.id));
+    const model = taskBagModel(visible, officeTaskViews(this.officeTasks(visible), members), members, manager?.name ?? 'No verifier assigned');
+    const snapshot = { ...model, root: dirname(this.root()!), bags: model.bags.map(bag => ({ ...bag, revision: this.taskBagFingerprint(all, bag.id) })), ungroupedRevisions: Object.fromEntries(model.ungrouped.map(t => { try { return [t.id, this.taskBagFingerprint(all, t.id)]; } catch { return [t.id, '']; } })) };
+    return JSON.parse(JSON.stringify(snapshot), (_key, value) => typeof value === 'string' ? redactSecrets(value) : value) as typeof snapshot;
+  }
+  archiveLegacyMemoryTasks(ids: string[], revisions: Record<string, string>): void {
+    const data = this.taskBagData();
+    for (const id of ids) if (!revisions[id] || this.taskBagFingerprint(data.all, id) !== revisions[id]) throw new Error('Old work changed. Memory was kept; retry before clearing the task list.');
+    const selected = new Set(ids), at = new Date().toISOString();
+    const archive = (rows: RawBagTask[]) => rows.map(t => selected.has(t?.id) ? { ...t, legacyMemoryArchivedAt: at } : t);
+    writeBagTransaction(data.files.evidence.replace(/\.json$/, '.bag-transaction.json'), data.files, { live: { ...data.live, tasks: archive(data.live.tasks) }, archive: { ...data.archive, tasks: archive(data.archive.tasks) } });
+    this.lastGoodTasks = null; this.tasksSeen = undefined;
+  }
+  /** Compare and write owner posting metadata on the root without an async gap. */
+  setTaskBagPosting(id: string, revision: string, posting: unknown): void {
+    const data = this.taskBagData();
+    if (this.taskBagFingerprint(data.all, id) !== revision) throw new Error('This task changed. Review it again.');
+    const root = data.all.find(t => t.id === id);
+    if (!root || !root.isMainTask || root.parentTaskId || root.taskBagArchivedAt || root.archivedAt) throw new Error('Choose an active main task.');
+    const patch = (rows: RawBagTask[]) => rows.map(t => t.id === id ? { ...t, browserPosting: posting } : t);
+    writeBagTransaction(data.files.evidence.replace(/\.json$/, '.bag-transaction.json'), data.files, { live: { ...data.live, tasks: patch(data.live.tasks) }, archive: { ...data.archive, tasks: patch(data.archive.tasks) } });
+    this.lastGoodTasks = null; this.tasksSeen = undefined;
+    this.appendLog({ kind: 'task-posting-review', taskId: id });
+  }
+  taskBagPosting(id: string): unknown { return this.taskBagData().all.find(t => t.id === id)?.browserPosting; }
+  editTaskBag(id: string, revision: string, edit: TaskBagEdit) {
+    const data = this.taskBagData();
+    if (this.taskBagFingerprint(data.all, id) !== revision) throw new Error('This task changed. Review it again.');
+    const members = taskBagMembers(data.all, id), ids = new Set(members.map(t => t.id));
+    const next = applyTaskBagEdit(data.all, id, taskBagRevision(data.all, id), edit);
+    const byId = new Map(next.map(t => [t?.id, t]));
+    const changes: Record<string, unknown> = {
+      live: { ...data.live, tasks: data.live.tasks.flatMap((t: RawBagTask) => !t || typeof t.id !== 'string' ? [t] : byId.has(t.id) ? [byId.get(t.id)] : []) },
+      archive: { ...data.archive, tasks: data.archive.tasks.flatMap((t: RawBagTask) => !t || typeof t.id !== 'string' ? [t] : byId.has(t.id) ? [byId.get(t.id)] : []) }
+    };
+    if (edit.kind === 'restore') {
+      const restored = next.filter(t => ids.has(t?.id)).map(t => { const { archivedAt: _at, archiveReason: _reason, archiveNote: _note, ...kept } = t; return kept; });
+      changes.live = { ...data.live, tasks: [...data.live.tasks.filter((t: RawBagTask) => !ids.has(t?.id)), ...restored] };
+      changes.archive = { ...data.archive, tasks: data.archive.tasks.filter((t: RawBagTask) => !ids.has(t?.id)) };
+    }
+    if (edit.kind === 'delete') {
+      changes.evidence = Object.fromEntries(Object.entries(this.officeEvidence()).filter(([key]) => !ids.has(key)));
+      changes.events = Object.fromEntries(Object.entries(this.officeEvents()).filter(([, event]) => !ids.has(event.taskId)));
+      const deleted = this.deletedTaskIds(); members.forEach(t => { deleted.add(t.id); if (typeof t.alias === 'string') deleted.add(t.alias); }); changes.deleted = { ids: [...deleted] };
+    }
+    writeBagTransaction(data.files.evidence.replace(/\.json$/, '.bag-transaction.json'), data.files, changes);
+    this.lastGoodTasks = null; this.tasksSeen = undefined;
+    if (edit.kind === 'delete') for (const [key, event] of this.officeRoutingEvents) if (ids.has(event.taskId)) this.officeRoutingEvents.delete(key);
+    this.appendLog({ kind: 'task-bag-' + edit.kind, taskId: id, count: members.length });
+    this.commit('hive: task group ' + edit.kind);
+    return this.taskBagsSnapshot();
+  }
+
+  followUpOfficeTasks(now = Date.now()): number {
+    if (now - this.lastOfficeFollowUp < 60_000) return 0;
+    this.lastOfficeFollowUp = now;
+    const tasks = this.officeTasks();
+    const pending = new Set(Object.values(this.officeEvents()).filter((event) => event.stage !== 'applied').map((event) => event.taskId));
+    let sent = 0;
+    for (const followUp of officeFollowUps(tasks, this.registry().agents, now)) {
+      if (pending.has(followUp.taskId)) continue;
+      const task = tasks.find((row) => row.id === followUp.taskId)!;
+      const message = this.send({ to: followUp.to, act: 'query', work: followUp.taskId, subject: `Task follow-up: ${followUp.taskId}`, body: followUp.reason }, followUp.from);
+      if (!existsSync(join(this.agentDir(followUp.to), 'inbox', `${message.id}.json`))) continue;
+      this.saveOfficeEvidence({ ...task, officeFollowUp: { key: followUp.key, at: new Date(now).toISOString() } });
+      sent++;
+    }
+    return sent;
+  }
+
   tasks(): unknown {
     return this.ledgerNow().value;
   }
@@ -3191,6 +3494,7 @@ export class HiveManager {
   }
 
   private ledgerNow(): { stamp: string; value: unknown } {
+    this.recoverTaskBagWrite();
     const root = this.root();
     if (!root) return { stamp: 'empty', value: { tasks: [] } };
     const p = join(root, 'tasks.json');
@@ -3219,6 +3523,7 @@ export class HiveManager {
    *  same shape plus `archivedAt`, `archiveReason` and `archiveNote` on each
    *  card, newest first. Read by `hive:tasksArchive` for the Archived chip. */
   tasksArchive(): unknown {
+    this.recoverTaskBagWrite();
     const root = this.root();
     return root ? this.readJson(join(root, 'tasks-archive.json'), { tasks: [] }) : { tasks: [] };
   }
@@ -3399,10 +3704,13 @@ export class HiveManager {
    * unless it is multi (askOptions.validRawChosen): else 'invalid'. Nothing
    * refused is written.
    */
-  answerQuestions(items: ReadonlyArray<{ taskId: string; ref: HumanQARef; change: HumanQAChange }>): Array<{ taskId: string; ok: boolean; error?: 'gone' | 'invalid' }> {
+  answerQuestions(items: ReadonlyArray<{ taskId: string; ref: HumanQARef; change: HumanQAChange }>, afterAnswer?: (task: HiveTask, entry: HumanQA) => Partial<HiveTask>): Array<{ taskId: string; ok: boolean; error?: 'gone' | 'invalid' }> {
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const next = Array.isArray(ledger?.tasks) ? ledger.tasks.slice() : [];
-    const out = items.map(({ taskId, ref, change }) => {
+    const out = items.map((item) => {
+      if (!item || typeof item.taskId !== 'string' || !item.ref || typeof item.ref.q !== 'string' || !item.change || typeof item.change !== 'object') return { taskId: item?.taskId ?? '', ok: false, error: 'invalid' as const };
+      const { taskId, ref, change } = item;
+      if (!('dismissedAt' in change) && (typeof change.a !== 'string' || !change.a.trim() || typeof change.answeredAt !== 'string' || !Number.isFinite(Date.parse(change.answeredAt)))) return { taskId, ok: false, error: 'invalid' as const };
       const hit = resolveTask(next, taskId);
       const index = hit ? next.indexOf(hit) : -1;
       if (index < 0 || !hit || isDoneCard(hit)) return { taskId, ok: false, error: 'gone' as const };
@@ -3439,11 +3747,44 @@ export class HiveManager {
       }
       const nextQa = qa.slice();
       nextQa[at] = changed;
-      next[index] = { ...hit, humanQA: nextQa };
+      next[index] = { ...hit, humanQA: nextQa, ...(!('dismissedAt' in change) ? afterAnswer?.(hit, changed) : {}) };
       return { taskId, ok: true };
     });
     if (out.some((r) => r.ok)) this.writeTasks(next);
     return out;
+  }
+
+  answerAndContinue(taskId: string, ref: HumanQARef, answer: string, chosen?: number[]) {
+    const tasks = (this.tasks() as { tasks?: HiveTask[] }).tasks ?? [], before = resolveTask(tasks, taskId);
+    if (!before || !ref || typeof ref.q !== 'string' || typeof answer !== 'string' || !answer.trim()) return { ok: false, error: 'An answer is required before continuing.' };
+    if (before.answerDelivery && before.answerDelivery.state !== 'queued') return { ok: false, error: 'Retry delivery of the earlier saved answer first.' };
+    const answeredAt = new Date().toISOString();
+    const [saved] = this.answerQuestions([{ taskId, ref, change: { a: answer.trim(), answeredAt, ...(chosen ? { chosen } : {}) } }], (task, entry) => ({ answerDelivery: {
+      id: 'owner-answer-' + createHash('sha256').update(JSON.stringify([task.id, answeredAt, ref, answer])).digest('hex').slice(0, 28),
+      recipient: answerRecipient({ assignee: task.assignee, humanQA: [{ ...entry, a: undefined }] }, this.registry()), question: ref.q, answer: answer.trim(), answeredAt, state: 'pending'
+    } }));
+    if (!saved?.ok) return { ok: false, error: saved?.error ?? 'invalid' };
+    return this.retryAnswerDelivery(taskId);
+  }
+  retryAnswerDelivery(taskId: string) {
+    const current = resolveTask((this.tasks() as { tasks: HiveTask[] }).tasks, taskId), delivery = current?.answerDelivery;
+    if (!current || !delivery || !delivery.answer?.trim()) return { ok: false, error: 'No saved answer to continue with.' };
+    if (delivery.state === 'queued') return { ok: true, continued: true, recipient: delivery.recipient };
+    const recipient = answerRecipient({ assignee: delivery.recipient }, this.registry());
+    const pending = (current.humanQA ?? []).filter(e => !askClosed(e)).length;
+    try {
+      const inbox = join(this.agentDir(recipient === 'god' ? this.registry().godId ?? 'god' : recipient), 'inbox');
+      if (!existsSync(join(inbox, delivery.id + '.json')) && !existsSync(join(inbox, '.done', delivery.id + '.json'))) {
+        this.send({ id: delivery.id, to: recipient, act: 'inform', work: current.id, subject: 'Owner answer · ' + current.title,
+          body: `The owner answered the question on ${current.id}.\nQ: ${delivery.question}\nA: ${delivery.answer}\n${pending ? `${pending} other question(s) still require an answer; keep affected work blocked.` : 'Continue only the affected assignment with this answer, then send the result for verification.'}\nAn answer is not QA acceptance or permission for unrelated changes. Preserve the main-task link and report to the assigned verifier.` }, 'human');
+      }
+      if (!existsSync(join(inbox, delivery.id + '.json')) && !existsSync(join(inbox, '.done', delivery.id + '.json'))) throw new Error('Answer inbox unavailable');
+      this.patchTask(current.id, { answerDelivery: { ...delivery, recipient, state: 'queued' } });
+      return { ok: true, continued: true, recipient, pendingQuestions: pending };
+    } catch {
+      this.patchTask(current.id, { answerDelivery: { ...delivery, recipient, state: 'failed' } });
+      return { ok: true, continued: false, recipient, error: 'Answer saved, but delivery failed. Retry sending the saved answer.' };
+    }
   }
 
   /** Delete only the named card from the latest on-disk ledger. */
@@ -3451,6 +3792,7 @@ export class HiveManager {
     const ledger = this.tasks() as { tasks?: HiveTask[] };
     const tasks = Array.isArray(ledger?.tasks) ? ledger.tasks : [];
     const hit = resolveTask(tasks, id);
+    if (hit && (hit.isMainTask || hit.parentTaskId || tasks.some(t => t?.parentTaskId === hit.id || t?.parentTaskId === hit.alias))) throw new Error('Open Tasks & reports and delete the whole main task with its named confirmation.');
     const next = tasks.filter((task) => task !== hit);
     if (!hit || next.length === tasks.length) return false;
     this.writeTasks(next);
@@ -3688,14 +4030,25 @@ export class HiveManager {
    *  already snake_case; the shim maps event names into HookServer's common
    *  vocabulary and translates deny/steering replies back to Gemini.
    *
-   *  The system settings path is per agent. Gemini merges object and array
-   *  settings across layers, so auth and user settings remain in their normal
-   *  GEMINI_CLI_HOME while this trusted bridge stays isolated. */
-  private installGeminiHooks(dir: string): string {
+   *  Each employee has a private Gemini user home. App-owned settings must not
+   *  impersonate administrator policy: current Gemini rejects ordinary user-owned
+   *  system settings. The saved Google key is injected at spawn, never copied here.
+   *  Personal settings/credentials are untouched; account-login users sign in to
+   *  this employee home when no app key is configured. */
+  private installGeminiHooks(dir: string, mcp: McpDefaultsMap = {}, custom?: AgentCustomMcpServer[]): string {
     const home = join(dir, '.gemini-hive');
-    const settingsPath = join(home, 'system-settings.json');
+    const settingsPath = join(home, '.gemini', 'settings.json');
     try {
-      mkdirSync(home, { recursive: true });
+      mkdirSync(dirname(settingsPath), { recursive: true });
+      // Preserve the owner's existing trust decisions; never auto-trust a new
+      // workspace or weaken folder-trust checks for the isolated user home.
+      const personalTrust = join(process.env.GEMINI_CLI_HOME || homedir(), '.gemini', 'trustedFolders.json');
+      const workerTrust = join(dirname(settingsPath), 'trustedFolders.json');
+      if (!existsSync(workerTrust) && existsSync(personalTrust) && resolve(personalTrust) !== resolve(workerTrust)) copyFileSync(personalTrust, workerTrust);
+      // Keep only the employee's auth-method selector, not stale MCP grants or
+      // secrets. Gemini writes this after an account login to this user home.
+      let selectedType: unknown;
+      try { selectedType = JSON.parse(readFileSync(settingsPath, 'utf8'))?.security?.auth?.selectedType; } catch { /* first start */ }
       const shim = join(home, 'gemini-hook.cjs');
       writeFileSync(shim, GEMINI_HOOK_SHIM, 'utf8');
       const hook = (name: string, matcher?: string) => ({
@@ -3711,6 +4064,10 @@ export class HiveManager {
         }]
       });
       const settings = {
+        ...(typeof selectedType === 'string' ? { security: { auth: { selectedType } } } : {}),
+        // Office workers own their terminal and browser connection. A dev app
+        // launched from VS Code must not offer to install an IDE companion.
+        ide: { enabled: false, hasSeenNudge: true },
         hooksConfig: { enabled: true, notifications: false },
         hooks: {
           SessionStart: [hook('session-start')],
@@ -3720,9 +4077,9 @@ export class HiveManager {
           AfterAgent: [hook('after-agent')]
         }
       };
-      writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
+      writeFileSync(settingsPath, JSON.stringify(geminiMcpSettings(settings, this.buildDefaultMcpServers(dir, mcp, custom)), null, 2), 'utf8');
     } catch (e) { console.error('[hive] installGeminiHooks failed:', e); }
-    return settingsPath;
+    return home;
   }
 
   /** Codex lifecycle-hook bridge → full hive parity for a `codex` worker (live
@@ -4935,7 +5292,8 @@ write there become searchable by every agent. You don't run \`mine\` yourself.
 
 const GENERATED_HIVE_DOCS = [
   { filename: 'PROTOCOL.md', contents: PROTOCOL_MD },
-  { filename: 'COMMANDS.md', contents: COMMANDS_MD }
+  { filename: 'COMMANDS.md', contents: COMMANDS_MD },
+  { filename: 'LOGICA-WORKFLOW.md', contents: OFFICE_WORKFLOW_MD }
 ] as const;
 
 // ─── cth-hook shim (written to <hive>/bin/cth-hook.cjs) ──────────────────────

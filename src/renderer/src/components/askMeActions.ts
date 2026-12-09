@@ -48,8 +48,9 @@ export function askRef(task: HiveTask, open: HumanQA): AskRef {
 
 /** Write an answer on the open entry (`open` is the STORED entry; `chosen` the
  *  picks as the card showed them, sent as RAW positions). */
-export function saveAnswer(task: HiveTask, open: HumanQA, text: string, chosen?: number[], now = new Date().toISOString()): Promise<{ ok: boolean; error?: string }> {
+export function saveAnswer(task: HiveTask, open: HumanQA, text: string, chosen?: number[], now = new Date().toISOString()): Promise<{ ok: boolean; error?: string; continued?: boolean; recipient?: string }> {
   const raw = rawChosen(open, chosen);
+  if (task.officeRoot && typeof window.cth.hiveAnswerAndContinue === 'function') return window.cth.hiveAnswerAndContinue(task.id, askRef(task, open), text, raw.length ? raw : undefined, task.officeRoot);
   return window.cth.hiveAnswerQuestion(task.id, askRef(task, open), { a: text, answeredAt: now, ...(raw.length ? { chosen: raw } : {}) });
 }
 
@@ -104,6 +105,7 @@ export async function answerOpenQuestion(task: HiveTask, text: string, chosen?: 
  *  The asker is read from `task` as the caller had it, before the answer was
  *  written. */
 export async function sendAnswerNotice(task: HiveTask, open: HumanQA, text: string, chosen?: number[]): Promise<void> {
+  if (task.officeRoot && typeof window.cth.hiveAnswerAndContinue === 'function') return; // Main persisted and routed this answer together.
   let roster: AnswerRoster | null = null;
   try { roster = await window.cth.hiveRegistry(); } catch { /* unread: the god hears it */ }
   const to = answerRecipient(task, roster);

@@ -64,9 +64,10 @@ export function PixelBadge({ status, label, style }: PixelBadgeProps) {
         // under the controls beside it instead of holding its own width.
         flexShrink: 0,
         gap: 6,
-        padding: '2px 8px 0',
-        background: 'var(--cth-cream-100)',
-        boxShadow: `inset 0 0 0 1px ${colorByStatus[status]}`,
+        padding: '1px 10px',
+        background: `color-mix(in srgb, ${colorByStatus[status]} 12%, var(--cth-paper-100))`,
+        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${colorByStatus[status]} 55%, transparent)`,
+        borderRadius: 999,
         fontFamily: 'var(--cth-font-ui)',
         fontSize: 'var(--cth-text-body-sm)',
         lineHeight: '18px',
@@ -79,8 +80,9 @@ export function PixelBadge({ status, label, style }: PixelBadgeProps) {
         style={{
           width: 8,
           height: 8,
+          borderRadius: '50%',
           background: colorByStatus[status],
-          boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)'
+          boxShadow: `0 0 0 3px color-mix(in srgb, ${colorByStatus[status]} 22%, transparent)`
         }}
       />
       {text}

@@ -1,6 +1,11 @@
 /** Per-office start/sleep arbitration. Mail stays in the inbox until the existing
  * delivery loop proves it was typed; starting a terminal never consumes mail. */
 export const DEFAULT_AGENT_IDLE_MINUTES = 60;
+/** Registration can mark a row awake before its process has finished starting.
+ * Expose main's authoritative in-flight state without persisting it to disk. */
+export function registryWithDemand<T extends { agents: Record<string, object> }>(registry: T, starting: (id: string) => boolean): T {
+  return { ...registry, agents: Object.fromEntries(Object.entries(registry.agents).map(([id, agent]) => [id, { ...agent, waking: starting(id) }])) as T['agents'] };
+}
 export function agentIdleMinutes(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 1
     ? value : DEFAULT_AGENT_IDLE_MINUTES;
@@ -37,6 +42,11 @@ export class AgentDemand {
       if (!this.w.running(id)) throw new Error(`${id} did not start`);
       this.w.sleeping(id, false);
       this.touch(id);
+    }).catch((error) => {
+      // Registration may have cleared sleeping before spawn failed. Preserve
+      // the original task and let the next demand retry the absent process.
+      if (!this.w.running(id)) this.w.sleeping(id, true);
+      throw error;
     }).finally(() => { this.pending.delete(id); this.w.waking?.(id, false); });
     this.pending.set(id, work);
     return work;

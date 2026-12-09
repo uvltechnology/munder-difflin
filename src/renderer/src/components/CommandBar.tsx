@@ -37,7 +37,7 @@ export function CommandBar({ accent, busy, blocked, onSend }: CommandBarProps) {
   const inputBorder = blocked
     ? 'var(--cth-coral)'
     : busy
-    ? 'var(--cth-lemon)'
+    ? 'var(--cth-accent)'
     : 'var(--cth-ink-700)';
 
   return (

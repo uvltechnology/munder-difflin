@@ -32,8 +32,14 @@ import { ENGINE_NAME } from '@shared/engine';
 import { ClaudeCodeLogo, LimitsMark } from './LimitsLogo';
 import { Icon } from '../Icon';
 import { PixelButton } from '../PixelButton';
+import { EngineMark } from '../EngineMark';
+import { GeminiConnectionRow, useGeminiKeyPresence } from './GeminiConnection';
+import { useStore } from '@/store/store';
+import { inferAgentProvider } from '@shared/agentProvider';
+import { openIntegrations } from '../integrations/integrationsNav';
+import { secretItem } from '../integrations/integrationsModel';
 import {
-  AGE_TAG_MINUTES, CODEX_BLOCKS, blocksUsed, closestEngine, fillWidth, freshness, fullestWindow, groupsOf, isHot, keepOrder, leftPercent, minutesBetween, pctText,
+  AGE_TAG_MINUTES, CODEX_BLOCKS, blocksUsed, chipReadings, closestEngine, fillWidth, freshness, fullestWindow, groupsOf, isHot, keepOrder, leftPercent, minutesBetween, pctText,
   planName, readLimitsPrefs, readWhileRunning, statusOf, timeAtEnd, wholePct, writeLimitsPrefs,
   type LimitsLook, type LimitsPrefs, type WindowMeter
 } from './limitsView';
@@ -161,6 +167,19 @@ function Cell({ e, w, withTime, now }: { e: EngineLimits; w: LimitWindow; withTi
       </span>
       {withTime && <ResetTime w={w} hot={hot} now={now} />}
     </>
+  );
+}
+
+function PendingCell({ e }: { e: EngineLimits }) {
+  const { t } = useTranslation();
+  const name = engineName(e.engine);
+  const reason = e.state === 'ok' ? t('pro.limits.notReadYet', { engine: name }) : whyNone(t, e);
+  const tip = `${name}: ${reason}`;
+  return (
+    <span className="cth-lim-cell pending" title={tip} aria-label={tip}>
+      <span className="cth-lim-top"><LimitsMark engine={e.engine} size={13} /><span className="cth-lim-pending-name">{e.engine === 'claude' ? 'Claude' : name}</span></span>
+      <span className="cth-lim-pending-state">{planWord(t, e) ?? '\u2014'}</span>
+    </span>
   );
 }
 
@@ -439,6 +458,9 @@ function freeInBar(from: HTMLElement): number | null {
 
 export function LimitsChip() {
   const { t, i18n } = useTranslation();
+  const [keyRefresh, setKeyRefresh] = useState(0);
+  const geminiKey = useGeminiKeyPresence(keyRefresh);
+  const geminiWorkers = useStore(s => s.agents.filter(a => inferAgentProvider(a.command, a.provider) === 'gemini').length);
   const [prefs, setPrefsState] = useState<LimitsPrefs>(() => readLimitsPrefs());
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<LimitEngine | null>(null);
@@ -471,7 +493,7 @@ export function LimitsChip() {
     return () => window.clearInterval(id);
   }, [own]);
   // Opening asks the engines again (at most once in 5 minutes each, main decides).
-  useEffect(() => { if (open) void read(true); }, [open, read]);
+  useEffect(() => { if (open) { void read(true); setKeyRefresh(n => n + 1); } }, [open, read]);
   useEffect(() => () => window.clearTimeout(turnTimer.current), []);
 
   const toggleOpen = () => {
@@ -480,6 +502,7 @@ export function LimitsChip() {
   };
   const checkNow = () => {
     if (busy) return;
+    setKeyRefresh(n => n + 1);
     setTurning(true);
     turnTimer.current = window.setTimeout(() => setTurning(false), MIN_TURN_MS);
     void read(true);
@@ -536,10 +559,11 @@ export function LimitsChip() {
   /* The chip. */
   const shown = listOf(own).filter((e) => prefs.engines.includes(e.engine));
   const closest = closestEngine(shown, now);
-  const chipLoading = (own === null || (checking && !closest)) && prefs.engines.length > 0;
+  const chipLoading = own === null && prefs.engines.length > 0;
+  const cells = chipReadings(shown, prefs.engines, now);
   const gauge = (hot = false) => <span className={`cth-lim-gauge${hot ? ' hot' : ''}`}><Icon name="clock" /></span>;
 
-  const chipBody = (look: LimitsLook): ReactNode => {
+  const limitsBody = (look: LimitsLook): ReactNode => {
     if (look === 'icon') {
       const hot = !!closest && isHot(closest.w.usedPercent);
       return <>{gauge(hot)}{hot && closest && <Cell e={closest.e} w={closest.w} now={now} />}</>;
@@ -552,24 +576,31 @@ export function LimitsChip() {
         </span>
       ));
     }
-    if (!closest) return <>{gauge()}<span className="cth-lim-word">{t('pro.limits.chipNone')}</span></>;
-    if (look === 'closest') return <Cell e={closest.e} w={closest.w} withTime now={now} />;
+    if (!closest && !cells.length) return <>{gauge()}<span className="cth-lim-word">{t('pro.limits.chipNone')}</span></>;
+    if (look === 'closest') return closest
+      ? <Cell e={closest.e} w={closest.w} withTime now={now} />
+      : <PendingCell e={cells[0].e} />;
     // Fixed order, so a mark never moves. Only the closest engine, and only when hot, adds its reset time:
     // beside it, or after the last engine once the row holds TIME_AT_END_FROM of them.
-    const cells = prefs.engines.flatMap((n) => {
-      const e = shown.find((x) => x.engine === n);
-      const w = e && fullestWindow(e, now);
-      return e && w ? [{ n, e, w }] : [];
-    });
-    const timed = cells.find((c) => c.e === closest.e && isHot(c.w.usedPercent)) ?? null;
+    const timed = cells.find((c) => c.e === closest?.e && c.w && isHot(c.w.usedPercent)) ?? null;
     const atEnd = timeAtEnd(cells.length);
     return (
       <>
-        {cells.map((c) => <Cell key={c.n} e={c.e} w={c.w} withTime={c === timed && !atEnd} now={now} />)}
-        {timed && atEnd && <ResetTime w={timed.w} hot now={now} />}
+        {cells.map((c) => c.w
+          ? <Cell key={c.e.engine} e={c.e} w={c.w} withTime={c === timed && !atEnd} now={now} />
+          : <PendingCell key={c.e.engine} e={c.e} />)}
+        {timed?.w && atEnd && <ResetTime w={timed.w} hot now={now} />}
       </>
     );
   };
+
+  const chipBody = (look: LimitsLook): ReactNode => <>
+    {limitsBody(look)}
+    {look === 'all' && geminiKey === 'saved' && <span className="cth-lim-cell pending" title="Google Gemini API key saved. Usage percentage is not available here.">
+      <span className="cth-lim-top"><EngineMark provider="gemini" size={13} /><span className="cth-lim-pending-name">Gemini</span></span>
+      <span className="cth-lim-pending-state">API key saved</span>
+    </span>}
+  </>;
   const chipEnd = (
     <span className="cth-lim-end" aria-hidden>
       {busy ? '…' : open ? '▴' : '▾'}
@@ -645,6 +676,13 @@ export function LimitsChip() {
               <EngineRow key={e.engine} e={e} selected={selected === e.engine} onToggle={() => setSelected(selected === e.engine ? null : e.engine)} now={now} />
             ))}
             {rest.map((e) => (asking(e) ? <LoadingRow key={e.engine} engine={e.engine} /> : <QuietRow key={e.engine} e={e} />))}
+            <GeminiConnectionRow presence={geminiKey} workers={geminiWorkers}
+              onKey={() => { setOpen(false); openIntegrations(secretItem('GEMINI_API_KEY')); }}
+              onEngine={() => {
+                const s = useStore.getState();
+                const ceo = s.agents.find(a => a.isGod);
+                if (ceo) { s.select(ceo.id); s.requestCommandCenterTab('engine'); setOpen(false); }
+              }} />
             {list.length > 0 && active.length === 0 && !loading && <div className="cth-lim-foot">{t('pro.limits.foot')}</div>}
           </div>
           <Fold prefs={prefs} setPrefs={setPrefs} />
@@ -665,6 +703,9 @@ const LIMITS_CSS = `
 .cth-lim-chip.open{border-color:var(--cth-ink-500)}
 .cth-lim-measure{position:absolute;top:0;inset-inline-end:0;visibility:hidden;pointer-events:none}
 .cth-lim-cell{display:inline-grid;row-gap:2px;width:44px;flex:none}
+.cth-lim-cell.pending{width:auto;min-width:58px;max-width:105px}
+.cth-lim-pending-name{font-size:11px;white-space:nowrap}
+.cth-lim-pending-state{font-size:10px;line-height:11px;color:var(--cth-ink-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cth-lim-top{display:inline-flex;align-items:center;gap:3px;min-width:0;height:13px}
 .cth-lim-cell.stale{opacity:.6}
 .cth-lim-num{font:600 10.5px/1 var(--cth-font-mono);font-variant-numeric:tabular-nums;color:var(--cth-ink-900);white-space:nowrap}
@@ -676,7 +717,7 @@ const LIMITS_CSS = `
 .cth-lim-time.calm{color:var(--cth-ink-500);font-weight:500}
 .cth-lim-time.two{display:inline-grid;row-gap:1px;justify-items:start;align-content:center}
 .cth-lim-day{display:block;height:13px;font-size:10.5px;line-height:13px}
-.cth-lim-clock{display:block;font-size:9px;line-height:10px;font-weight:500}
+.cth-lim-clock{display:block;font-size:10px;line-height:11px;font-weight:500}
 .cth-lim-end{display:inline-grid;place-items:center;align-self:stretch;width:15px;margin-inline-start:-2px;color:var(--cth-ink-500);flex:none;border-inline-start:1px solid var(--cth-ink-100)}
 .cth-lim-gauge{display:inline-grid;place-items:center;width:16px;color:var(--cth-ink-700);flex:none}
 .cth-lim-gauge.hot{color:var(--cth-ink-900)}

@@ -243,7 +243,7 @@ export function installWindowHealth(win: BrowserWindow, opts: WindowHealthOption
       buttons: ['Reload window', 'Leave it'],
       defaultId: 0,
       cancelId: 1,
-      message: 'The Munder Difflin window keeps crashing.',
+      message: 'The Logica Virtual Office window keeps crashing.',
       detail:
         `The interface crashed ${BUDGET_LIMIT} times in a row (${reason}). Your agents are ` +
         'still running — this window is the only thing affected.\n\n' +
@@ -266,7 +266,7 @@ export function installWindowHealth(win: BrowserWindow, opts: WindowHealthOption
         buttons: ['Reload window', 'Keep waiting'],
         defaultId: 1,
         cancelId: 1,
-        message: 'The Munder Difflin window has stopped responding.',
+        message: 'The Logica Virtual Office window has stopped responding.',
         detail:
           'Your agents keep running either way — reloading only rebuilds the ' +
           'interface. Closing the window from the desktop instead would stop ' +

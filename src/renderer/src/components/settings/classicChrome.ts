@@ -91,15 +91,16 @@ export const settingsKit: SettingsChrome = {
     background: 'var(--cth-cream-200)'
   },
   navRow: (active) => ({
-    display: 'block', width: '100%', textAlign: 'left',
-    padding: '10px 16px 8px 19px',
+    display: 'block', width: 'calc(100% - 16px)', margin: '1px 8px', textAlign: 'left',
+    padding: '9px 12px',
     border: 'none',
-    boxShadow: active ? 'inset 3px 0 0 var(--cth-lemon)' : 'none',
-    background: active ? 'var(--cth-ink-900)' : 'transparent',
-    color: active ? 'var(--cth-cream-50)' : 'var(--cth-ink-700)',
+    borderRadius: 10,
+    boxShadow: active ? 'inset 3px 0 0 var(--cth-brand)' : 'none',
+    background: active ? 'var(--cth-brand-soft)' : 'transparent',
+    color: active ? 'var(--cth-accent-text)' : 'var(--cth-ink-700)',
     fontFamily: 'var(--cth-font-display)',
-    fontSize: 8,
-    lineHeight: '12px',
+    fontSize: 11,
+    lineHeight: '16px',
     cursor: 'pointer',
     letterSpacing: 0
   }),

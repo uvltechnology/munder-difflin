@@ -4,7 +4,8 @@ import { AnimatedSprite, Container, Graphics, Texture, type Ticker } from 'pixi.
 export type Direction = 'down' | 'up' | 'right' | 'left';
 export type AnimState = 'walk' | 'type' | 'read' | 'idle';
 
-// Output rows from SpriteAdapter: down=0, up=1, right=2 (left = flipped right)
+// Legacy rows: down=0, up=1, right=2 (left = flipped right).
+// An authored fourth row supplies the left view without mirroring.
 const DIRECTION_ROW: Record<Direction, number> = {
   down: 0,
   up: 1,
@@ -35,6 +36,8 @@ export class CharacterSprite {
   private frameW: number;
   private frameH: number;
   private cropMask: Graphics | null = null;
+  private seatedCrop = 0;
+  private sleeping = false;
 
   constructor(frames: Texture[][]) {
     this.frames = frames;
@@ -56,8 +59,8 @@ export class CharacterSprite {
     this.sprite.play();
     // Anchor is (0.5, 1): in container space the sprite spans x∈[-w/2, w/2],
     // y∈[-h, 0] (feet at the origin). Used by the seated leg-crop mask.
-    this.frameW = this.sprite.texture.frame.width || this.sprite.width || 16;
-    this.frameH = this.sprite.texture.frame.height || this.sprite.height || 32;
+    this.frameW = this.sprite.texture.orig.width || this.sprite.width || 16;
+    this.frameH = this.sprite.texture.orig.height || this.sprite.height || 32;
 
     this.container.addChild(this.sprite);
     this.container.setFromMatrix(uprightLogicaSprite(CHAR_SCALE));
@@ -70,6 +73,7 @@ export class CharacterSprite {
    * status glyphs / bubbles parented elsewhere are unaffected.
    */
   setSeatedCrop(cropPx: number): void {
+    this.seatedCrop = cropPx;
     if (cropPx <= 0) {
       if (this.cropMask) {
         this.sprite.mask = null;
@@ -98,7 +102,12 @@ export class CharacterSprite {
   replaceFrames(frames: Texture[][]): void {
     this.frames = frames;
     this.sprite.textures = this.getFrames(this.currentDirection, this.currentAnim);
+    this.sprite.scale.x = this.currentDirection === 'left' && !this.frames[3] ? -1 : 1;
+    this.frameW = this.sprite.texture.orig.width;
+    this.frameH = this.sprite.texture.orig.height;
+    this.setSeatedCrop(this.seatedCrop);
     this.sprite.play();
+    this.setSleepingPose(this.sleeping);
   }
 
   /** Advance the walk/idle cycle by `dt` seconds.
@@ -114,7 +123,7 @@ export class CharacterSprite {
   private static readonly beat = { deltaTime: 0 } as unknown as Ticker;
 
   private getFrames(direction: Direction, anim: AnimState): Texture[] {
-    const row = DIRECTION_ROW[direction];
+    const row = direction === 'left' && this.frames[3] ? 3 : DIRECTION_ROW[direction];
     return ANIM_FRAMES[anim].map((col) => this.frames[row][col]);
   }
 
@@ -125,7 +134,7 @@ export class CharacterSprite {
     this.currentDirection = direction;
 
     this.sprite.textures = this.getFrames(direction, anim);
-    this.sprite.scale.x = direction === 'left' ? -1 : 1;
+    this.sprite.scale.x = direction === 'left' && !this.frames[3] ? -1 : 1;
     this.sprite.animationSpeed = anim === 'walk' ? 0.15 : anim === 'idle' ? 0.08 : 0.06;
     this.sprite.play();
   }
@@ -133,6 +142,16 @@ export class CharacterSprite {
   setPosition(x: number, y: number): void {
     this.container.x = x;
     this.container.y = y;
+  }
+
+  /** Rest lengthwise on the north/south mattress, with the head at its pillow.
+   *  The room supplies the feet anchor and depth over the blanket. */
+  setSleepingPose(sleeping: boolean): void {
+    this.sleeping = sleeping;
+    this.sprite.rotation = 0;
+    this.sprite.position.set(0, 0);
+    if (sleeping) this.sprite.stop();
+    else this.sprite.play();
   }
 
   setAlpha(alpha: number): void {

@@ -43,13 +43,13 @@ const SURFACE_TOKENS = {
   dim:                 '--cth-ink-500',
   gutter:              '--cth-cream-100',
   lineHighlight:       '--cth-cream-200',
-  cursor:              '--cth-coral'
+  cursor:              '--cth-brand'
 } as const;
 
 const SURFACE_FALLBACK = {
-  background: '#FCFAF0', foreground: '#1A1320', selectionBackground: '#FFEC99',
-  border: '#A899B5', dim: '#6B5878', gutter: '#FFF8E7', lineHighlight: '#FFF8E7',
-  cursor: '#D96A62'
+  background: '#FFFFFF', foreground: '#1E1433', selectionBackground: '#EAE3F6',
+  border: '#B3A6D1', dim: '#6F5F94', gutter: '#F4F0FB', lineHighlight: '#F4F0FB',
+  cursor: '#6D3FC4'
 };
 
 export type Surface = Record<keyof typeof SURFACE_TOKENS, string>;
@@ -71,11 +71,11 @@ export interface AnsiSet {
    terminal) were otherwise invisible on cream. minimumContrastRatio (terminalPool)
    adjusts per-cell foreground on top of this. */
 const OFFICE_LIGHT: AnsiSet = {
-  black: '#1A1320', red: '#D1453B', green: '#20904B', yellow: '#9C6B00',
-  blue: '#2B6CB0', magenta: '#8A5CF0', cyan: '#1F9C94', white: '#3A2F44',
-  brightBlack: '#6B5878', brightRed: '#E0584E', brightGreen: '#2E9E54',
+  black: '#1E1433', red: '#D1453B', green: '#20904B', yellow: '#9C6B00',
+  blue: '#2B6CB0', magenta: '#8A5CF0', cyan: '#1F9C94', white: '#3A2F5C',
+  brightBlack: '#6F5F94', brightRed: '#E0584E', brightGreen: '#2E9E54',
   brightYellow: '#B8860B', brightBlue: '#3B7DC4', brightMagenta: '#9B72F2',
-  brightCyan: '#2BA89F', brightWhite: '#1A1320'
+  brightCyan: '#2BA89F', brightWhite: '#1E1433'
 };
 
 /* Office dark — muted: recognisable hues, no fluorescing on the

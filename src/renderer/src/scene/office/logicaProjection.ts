@@ -1,35 +1,21 @@
 import { Matrix } from 'pixi.js';
 
-// A shallow cutaway view keeps the wide office readable inside the panel.
-const axisX = { x: 0.98, y: 0.12 };
-const axisY = { x: -0.45, y: 0.72 };
-const margin = 34;
+// The office is drawn straight-on, like the approved Logica board: the floor is
+// seen from above (one map pixel = one screen pixel, so avatars, bubbles and name
+// tags need no correction) and walls / furniture rise up the screen. The pad above
+// the map leaves room for the tall north wall.
+const margin = 12;
+const topPad = 46;
 
-const floorAxes = () => new Matrix(axisX.x, axisX.y, axisY.x, axisY.y, 0, 0);
-
-export function logicaProjection(height: number): Matrix {
-  const matrix = floorAxes();
-  matrix.tx = -height * axisY.x + margin;
-  matrix.ty = margin;
-  return matrix;
+export function logicaProjection(_mapHeight: number): Matrix {
+  return new Matrix(1, 0, 0, 1, margin, topPad);
 }
 
 export function logicaViewSize(width: number, height: number) {
-  return {
-    w: width * axisX.x - height * axisY.x + 2 * margin,
-    h: width * axisX.y + height * axisY.y + 2 * margin,
-  };
+  return { w: width + 2 * margin, h: height + topPad + margin };
 }
 
-export function logicaRise(height: number) {
-  return floorAxes().invert().apply({ x: 0, y: -height });
-}
-
+/** Sprites need no counter-transform in a straight-on view; kept so callers can scale. */
 export function uprightLogicaSprite(scale = 1): Matrix {
-  const counter = floorAxes().invert();
-  counter.a *= scale;
-  counter.b *= scale;
-  counter.c *= scale;
-  counter.d *= scale;
-  return counter;
+  return new Matrix(scale, 0, 0, scale, 0, 0);
 }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Logica Virtual Office</title>
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://api.openai.com https://*.openai.com wss://api.openai.com wss://*.openai.com; media-src 'self' blob: mediastream:;" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https://*.fbcdn.net https://*.fbsbx.com data: blob:; connect-src 'self' https://api.openai.com https://*.openai.com wss://api.openai.com wss://*.openai.com; media-src 'self' blob: mediastream:;" />
     <!-- v0.3.4 type revamp: Press Start 2P stays as the BRAND display face
          (small caps labels only); body/UI moves to Inter and code/terminal to
          JetBrains Mono. The pixel body fonts (Pixelify/VT323) read as toy-like
@@ -14,26 +14,32 @@
     <style>
       #cth-splash {
         position: fixed; inset: 0; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 14px;
-        background: #FFF8E7; color: #1A1320;
+        align-items: center; justify-content: center; gap: 16px;
+        background:
+          radial-gradient(900px 520px at 82% -10%, rgba(139, 100, 179, 0.20), transparent 62%),
+          radial-gradient(800px 480px at -6% 112%, rgba(63, 156, 152, 0.14), transparent 60%),
+          #F4F0FB;
+        color: #1E1433;
         font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
       #cth-splash .mk {
-        display: grid; place-items: center; width: 56px; height: 56px;
-        background: #6E1423; color: #F4F1EA; border: 4px solid #4A0D17;
-        font-family: "Press Start 2P", monospace; font-size: 16px; letter-spacing: -2px;
-        box-shadow: 4px 4px 0 rgba(26,19,32,0.25);
+        display: grid; place-items: center; width: 72px; height: 72px; border-radius: 16px;
+        box-shadow: 0 14px 36px rgba(90, 50, 180, 0.32), 0 2px 6px rgba(90, 50, 180, 0.18);
+        animation: cth-splash-float 2.4s ease-in-out infinite;
       }
-      #cth-splash .title { font-family: "Press Start 2P", monospace; font-size: 13px; }
-      #cth-splash .hint { font-size: 15px; color: #6B5878; }
+      #cth-splash .mk img { display: block; width: 72px; height: 72px; }
+      #cth-splash .title { font-weight: 700; font-size: 13px; letter-spacing: 0.26em; color: #44336B; }
+      #cth-splash .hint { font-size: 14px; color: #6F5F94; }
+      @keyframes cth-splash-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+      @media (prefers-reduced-motion: reduce) { #cth-splash .mk { animation: none; } }
     </style>
   </head>
   <body>
     <div id="root">
       <div id="cth-splash">
-        <div class="mk">MD</div>
-        <div class="title">MUNDER DIFFLIN</div>
-        <div class="hint">booting the hive…</div>
+        <div class="mk"><img src="./src/assets/brand/logica-mark.png" width="72" height="72" alt="" draggable="false" /></div>
+        <div class="title">LOGICA VIRTUAL OFFICE</div>
+        <div class="hint">opening the office…</div>
       </div>
     </div>
     <script type="module" src="./src/main.tsx"></script>

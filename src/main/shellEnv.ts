@@ -1,4 +1,4 @@
-import { accessSync, constants as fsConstants, existsSync, statSync } from 'node:fs';
+import { accessSync, constants as fsConstants, existsSync, statSync, readdirSync, readFileSync } from 'node:fs';
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import { delimiter, isAbsolute, join, win32 } from 'node:path';
 
@@ -259,7 +259,7 @@ export function isSafeCommandName(command: string): boolean {
 
 interface WindowsFallbackLocation {
   commands: readonly string[];
-  root: 'LOCALAPPDATA';
+  root: 'LOCALAPPDATA' | 'USERPROFILE';
   segments: readonly string[];
 }
 
@@ -267,6 +267,11 @@ interface WindowsFallbackLocation {
  *  npm/Claude fallbacks. Keep filesystem knowledge here so another verified
  *  installer location can be added without branching either resolver. */
 const WINDOWS_FALLBACK_LOCATIONS: readonly WindowsFallbackLocation[] = [
+  {
+    commands: ['claude'],
+    root: 'USERPROFILE',
+    segments: ['.local', 'bin', 'claude.exe']
+  },
   {
     commands: ['agy'],
     root: 'LOCALAPPDATA',
@@ -307,6 +312,27 @@ export function windowsFallbackCandidates(
     // root must not turn into a plausible-looking Windows path.
     if (!root || !isAbsoluteWindowsPathWithVolume(root)) continue;
     candidates.push(win32.join(root, ...location.segments));
+  }
+
+  // VS Code adds this native CLI to its own terminal PATH. Explorer-launched
+  // Electron does not inherit that PATH, and extension upgrades change the folder.
+  if (normalizedCommand === 'codex' && isAbsoluteWindowsPathWithVolume(home)) {
+    const found: Array<{ version: string; exe: string }> = [];
+    for (const editor of ['.vscode', '.vscode-insiders']) {
+      const base = win32.join(home, editor, 'extensions');
+      try {
+        for (const entry of readdirSync(base, { withFileTypes: true })) {
+          if (!entry.isDirectory() || !/^openai\.chatgpt-\d+\.\d+\.\d+(?:-[\w.-]+)?$/i.test(entry.name)) continue;
+          try {
+            const folder = win32.join(base, entry.name), pkg = JSON.parse(readFileSync(win32.join(folder, 'package.json'), 'utf8'));
+            const exe = win32.join(folder, 'bin', process.arch === 'arm64' ? 'windows-aarch64' : 'windows-x86_64', 'codex.exe');
+            if (pkg.publisher?.toLowerCase() === 'openai' && pkg.name === 'chatgpt' && statSync(exe).isFile()) found.push({ version: String(pkg.version), exe });
+          } catch { /* incomplete extension update */ }
+        }
+      } catch { /* editor not installed */ }
+    }
+    found.sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }));
+    candidates.push(...found.map(x => x.exe));
   }
 
   return candidates;

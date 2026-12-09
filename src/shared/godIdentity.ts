@@ -1,6 +1,7 @@
 /** God's identity before anyone has customized it — the app's own default,
  *  not a magic string sprinkled at every spawn call site. */
-export const DEFAULT_GOD_NAME = 'Michael';
+export const DEFAULT_GOD_NAME = 'Setsuna';
+export const LOGICA_BOSS_CHARACTER = 'custom:logica-setsuna' as const;
 
 /**
  * Resolve god's display name for a (re)spawn.
@@ -16,5 +17,5 @@ export const DEFAULT_GOD_NAME = 'Michael';
  */
 export function resolveGodName(persistedName: string | undefined | null): string {
   const trimmed = persistedName?.trim();
-  return trimmed ? trimmed : DEFAULT_GOD_NAME;
+  return trimmed && trimmed.toLowerCase() !== 'michael' ? trimmed : DEFAULT_GOD_NAME;
 }

@@ -10,6 +10,8 @@ import { picksKey, recordAnswer } from './humanQuestion';
 import { AskClosed, AskNotSentRow, AskOptions, AskTags, AskText, askAnswerState, askButtonLabel, draftFor, failedOn, nextPicks, openAsksKey, settleNotSents, takeClosedUnsents, takeStrandedAnswers, waitingById, withClosedAsks, type AskNotSent } from './AskChoices';
 import { isComposingKey } from '@shared/imeGuard';
 import { useRtl } from '@/i18n/useDirection';
+import { answerRecipient, type AnswerRoster } from '@shared/askMeBadge';
+import type { TaskBagSnapshot } from '@shared/taskBags';
 
 /**
  * ASK ME — first-class human feedback through the task system.
@@ -46,12 +48,15 @@ function dependentsTree(id: string, all: HiveTask[], seen = new Set<string>()): 
   return direct.flatMap((d) => [d, ...dependentsTree(d.id, all, seen)]);
 }
 
-export function AskMeTab() {
+export function AskMeTab({ taskIds }: { taskIds?: string[] } = {}) {
   const { t: translate } = useTranslation();
   const rtl = useRtl();
   const agents = useStore((s) => s.agents);
   const restorable = useStore((s) => s.restorableAgents);
   const [tasks, setTasks] = useState<HiveTask[]>([]);
+  const [context, setContext] = useState<TaskBagSnapshot | null>(null);
+  const [roster, setRoster] = useState<AnswerRoster | null>(null);
+  const [deliveryNotice, setDeliveryNotice] = useState('');
   // Drafts live in the STORE (keyed by task id) — switching tabs unmounts this
   // view, and a half-typed answer must survive the round trip.
   const drafts = useStore((s) => s.answerDrafts);
@@ -64,7 +69,13 @@ export function AskMeTab() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
+    if (typeof window.cth.hiveQuestionsContext === 'function') {
+      try { const next = await window.cth.hiveQuestionsContext(); setTasks(parse(next.tasks).map(task => ({ ...task, officeRoot: next.root }))); setContext(next.bags); setRoster(next.registry); } catch { /* preserve last context without crossing office identity */ }
+      return;
+    }
     try { setTasks(parse(await window.cth.hiveTasks())); } catch { /* keep last good */ }
+    try { if (typeof window.cth.hiveTaskBags === 'function') setContext(await window.cth.hiveTaskBags()); } catch { /* preserve task context */ }
+    try { setRoster(await window.cth.hiveRegistry()); } catch { setRoster(null); }
   }, []);
 
   useEffect(() => {
@@ -84,6 +95,8 @@ export function AskMeTab() {
   // — and only this OUTER list is sorted; a card's humanQA history stays
   // chronological (see askMeOrder.ts).
   const waiting = tasks
+    .filter(task => !taskIds || taskIds.includes(task.id))
+    .filter(task => !context || context.bags.some(b => !b.archived && b.taskIds.includes(task.id)) || context.ungrouped.some(e => e.id === task.id))
     .filter(waitsOnHuman)
     .sort((a, b) => compareByNewestAsk(openQuestion(a), openQuestion(b)));
 
@@ -111,6 +124,8 @@ export function AskMeTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- asksKey stands for tasks
   }, [asksKey, notSent]);
   const cards = withClosedAsks(waiting, notSent);
+  const answered = tasks.filter(task => (!taskIds || taskIds.includes(task.id)) && context?.bags.some(b => !b.archived && b.taskIds.includes(task.id))
+    && !waitsOnHuman(task) && task.humanQA?.some(q => q.a?.trim()));
 
   /**
    * An answer or a dismissal changes ONE humanQA entry, in main, on the card as
@@ -145,6 +160,7 @@ export function AskMeTab() {
       // The box empties first: once the card shows another question, text
       // still in it would read as unsent (takeStrandedAnswer).
       empty();
+      setDeliveryNotice(result.continued === false ? result.error ?? 'Answer saved; delivery needs a retry from the main task.' : result.recipient ? `Answer saved and sent to ${nameFor(result.recipient)}. Verification is still pending.` : 'Answer saved.');
       setTasks(tasks.map((t) => (t.id === task.id ? { ...t, humanQA: recordAnswer(t.humanQA, open, { text, chosen }) } : t)));
       // 2) Tell the agent that asked, so the card gets unblocked and work
       // continues. The answer is on the card already, so a failed notice is
@@ -179,15 +195,16 @@ export function AskMeTab() {
   };
 
   return (
-    // Body text is set in the mono face (VT323) — the same readable font the
-    // memory viewer uses. Pixelify Sans (font-ui) is too chunky for prose like
-    // questions and answers. Display/badge bits keep their explicit faces.
-    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: 'var(--cth-paper-200)', padding: 10, display: 'flex', flexDirection: 'column', gap: 10, fontFamily: 'var(--cth-font-mono)' }}>
+    // Questions and answers are prose, so the body is the UI face (Inter); mono stays for ids, numbers
+    // and code. Display/badge bits keep their explicit faces.
+    <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: 'var(--cth-paper-200)', padding: 12, display: 'flex', flexDirection: 'column', gap: 12, fontFamily: 'var(--cth-font-ui)', fontSize: 14, lineHeight: '21px' }}>
+      {deliveryNotice && <p role="status">{deliveryNotice}</p>}
+      <div style={{ padding: '10px 12px', background: 'var(--cth-lilac-light)', borderRadius: 8 }}><strong>{cards.length} tasks need your answer</strong><p style={{ margin: '6px 0 0' }}>Read the question, select an option or type your answer, then choose Submit answer &amp; Continue. The responsible agent receives your saved answer. Their verifier checks the result afterward.</p></div>
       {cards.length === 0 && (
         <div style={{ textAlign: 'center', padding: '24px 12px', color: 'var(--cth-ink-500)', fontSize: 12 }}>
-          {translate('askMe.emptyTitle')}<br />
+          No questions are waiting for your answer.<br />
           <span style={{ fontSize: 11, color: 'var(--cth-ink-300)' }}>
-            {translate('askMe.emptySub')}
+            Employee work or report verification may still be in progress. Check the main task overview for its current status.
           </span>
         </div>
       )}
@@ -208,14 +225,14 @@ export function AskMeTab() {
             {/* header: title + assignee */}
             <div style={{
               display: 'flex', alignItems: 'center', gap: 8, padding: '6px 9px',
-              background: 'var(--cth-lilac-light, #ece2f5)', boxShadow: 'inset 0 -1px 0 var(--cth-ink-700)'
+              background: 'var(--cth-lilac-light, #ece2f5)', boxShadow: 'inset 0 -1px 0 var(--cth-ink-100)'
             }}>
               <button
                 onClick={() => openTaskDetail(t.id)}
                 title={translate('askMe.openDetail')}
                 style={{
                   border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, textAlign: 'left',
-                  fontFamily: 'var(--cth-font-mono)', fontSize: 15, color: 'var(--cth-ink-900)',
+                  fontFamily: 'var(--cth-font-ui)', fontWeight: 600, fontSize: 14, color: 'var(--cth-ink-900)',
                   flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
                 }}
               >
@@ -251,6 +268,8 @@ export function AskMeTab() {
                   a question with no markdown in it looks exactly as it did. */}
               {answer.shown && <AskTags entry={answer.shown} />}
               <div style={{ lineHeight: '19px' }}>
+                <div style={{ fontSize: 14, margin: '0 0 10px', padding: 10, border: '1px solid var(--cth-ink-100)', borderRadius: 6 }}><strong>Needs your answer</strong><p><strong>Main task:</strong> {context?.bags.find(b => b.taskIds.includes(t.id))?.title ?? t.title} · {t.id}</p><p><strong>Asked by:</strong> {nameFor(open.from || t.assignee) ?? 'CEO'}<br /><strong>Your answer goes to:</strong> {nameFor(answerRecipient(t, roster)) ?? 'CEO'}<br /><strong>Result verified by:</strong> {context?.bags.find(b => b.taskIds.includes(t.id))?.verifier ?? 'No verifier recorded'}</p></div>
+                <strong>Decision needed from you</strong>
                 <AskText q={open.q} size={15} />
               </div>
               {answer.shown && (
@@ -272,7 +291,7 @@ export function AskMeTab() {
                   width: '100%', boxSizing: 'border-box', padding: '6px 8px', resize: 'vertical',
                   background: 'var(--cth-paper-100)', border: 'none',
                   boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
-                  fontFamily: 'var(--cth-font-mono)', fontSize: 15, lineHeight: '18px',
+                  fontFamily: 'var(--cth-font-ui)', fontSize: 14, lineHeight: '20px',
                   color: 'var(--cth-ink-900)', outline: 'none'
                 }}
               />
@@ -283,7 +302,7 @@ export function AskMeTab() {
                   disabled={!answer.text.trim() || sending === t.id}
                   onClick={() => void sendAnswer(t)}
                 >
-                  {sending === t.id ? translate('askMe.sending') : (label ?? translate('askMe.respond'))}
+                  {sending === t.id ? translate('askMe.sending') : 'Submit answer & Continue'}
                 </PixelButton>
                 {(t.humanQA?.filter((e) => e.a).length ?? 0) > 0 && (
                   <button
@@ -335,6 +354,13 @@ export function AskMeTab() {
           </div>
         );
       })}
+      {answered.length > 0 && <section><h3>Answered · follow-up status</h3>{answered.map(task => {
+        const bag = context?.bags.find(b => b.taskIds.includes(task.id));
+        const entries = task.humanQA?.filter(q => q.a?.trim()) ?? [];
+        const last = entries[entries.length - 1];
+        const delivery = (task as HiveTask & { answerDelivery?: { state: string; recipient: string } }).answerDelivery;
+        return <details key={task.id} style={{ padding: 10, border: '1px solid var(--cth-ink-100)', borderRadius: 6 }}><summary><strong>{bag?.title ?? task.title}</strong> · {bag?.state === 'done' ? 'Result verified' : delivery?.state === 'queued' ? 'Answer sent · verification pending' : delivery ? 'Answer saved · delivery needs retry' : 'Answer recorded · awaiting team update'}</summary><p>Task: {task.id} · Verifier: {bag?.verifier ?? 'No verifier recorded'}</p><AskText q={last.q} size={15} /><p><strong>Your saved answer:</strong> {last.a}</p>{delivery && <p>Recipient: {nameFor(delivery.recipient) ?? delivery.recipient}</p>}</details>;
+      })}</section>}
     </div>
   );
 }

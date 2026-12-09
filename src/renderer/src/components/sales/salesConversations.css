@@ -1,0 +1,148 @@
+/* Client conversations — a Sales employee's Messenger inbox.
+   Layout follows the PANEL's width (container query on .sales-conversations):
+     narrow  < 620px   one pane at a time: the list, then the chat with a "← All conversations" back button
+     wide    ≥ 620px   list on the left, chat on the right, each scrolling on its own
+   (A viewport @media would be wrong: this is a side column, the window is always much wider.) */
+
+.sales-conversations {
+  /* Status colours: light values here, dark restated at the bottom. Never a raw light tint in dark mode. */
+  --sc-ok: #1f7a47;
+  --sc-new: #2563eb;
+  --sc-warn-bg: #fff3d6;  --sc-warn-ink: #735120;  --sc-warn-edge: #e0b765;
+  --sc-out-bg: #e7f4ec;   --sc-out-ink: #173d27;   --sc-out-edge: #b9dcc7;
+
+  container-type: inline-size;
+  display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow: auto;
+  padding: 16px; font-family: var(--cth-font-ui); font-size: 14px; line-height: 1.5; color: var(--cth-ink-900);
+}
+.sales-conversations p { margin: 0; }
+.sales-conversations h2 { margin: 0 0 2px; font-size: 18px; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; }
+.sales-conversations h3 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+.sales-conversations h4 { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cth-ink-500); }
+.sales-conversations small { display: block; color: var(--cth-ink-500); font-size: 12px; line-height: 1.45; }
+
+.sales-conversations button {
+  font: inherit; font-size: 13px; font-weight: 500; line-height: 1.35; text-align: center; color: inherit; cursor: pointer;
+  padding: 7px 12px; border: 1px solid var(--cth-ink-300); border-radius: var(--cth-radius-sm); background: var(--cth-paper-100);
+  transition: background 0.12s var(--cth-ease), border-color 0.12s var(--cth-ease);
+}
+.sales-conversations button:hover:not(:disabled) { background: var(--cth-brand-soft); border-color: var(--cth-brand); }
+.sales-conversations button:disabled { cursor: default; opacity: 0.55; }
+.sales-conversations button:focus-visible { outline: 2px solid var(--cth-brand); outline-offset: 2px; }
+.sales-conversations .sales-primary { background: var(--cth-brand); border-color: var(--cth-brand); color: var(--cth-brand-ink); font-weight: 600; }
+.sales-conversations .sales-primary:hover:not(:disabled) { background: var(--cth-brand-hover); border-color: var(--cth-brand-hover); }
+
+/* ── Header + status chips ────────────────────────────────────────────────── */
+.sales-conversations > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; }
+.sales-conversations > header > div { flex: 1 1 200px; min-width: 0; }
+.sales-status { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.sales-chip {
+  display: inline-flex; align-items: center; max-width: 100%; padding: 3px 11px; border-radius: 12px;
+  background: var(--cth-cream-200); color: var(--cth-ink-700); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.sales-chip.sales-connection { background: var(--cth-mint-light); color: var(--sc-ok); font-weight: 600; }
+.sales-chip.sales-warning { padding: 3px 11px; border-radius: 12px; }
+.sales-mode[data-mode=auto] { background: var(--cth-brand-soft); color: var(--cth-brand); }
+
+/* Errors and offline notices (a box, unlike the chips above). */
+.sales-warning, .sales-next.attention {
+  background: var(--sc-warn-bg); color: var(--sc-warn-ink); border: 1px solid var(--sc-warn-edge);
+  padding: 10px 12px; border-radius: var(--cth-radius-sm); overflow-wrap: anywhere;
+}
+.sales-note { padding: 8px 10px; border-radius: var(--cth-radius-sm); background: var(--cth-cream-200); color: var(--cth-ink-700); font-size: 12px; line-height: 1.5; }
+
+/* ── Panes: narrow = one at a time ────────────────────────────────────────── */
+.sales-inbox-columns { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; flex: 1; min-height: 280px; }
+.sales-inbox-columns > aside, .sales-chat { min-width: 0; min-height: 0; overflow: auto; }
+.sales-inbox-columns[data-view=list] > .sales-chat { display: none; }
+.sales-inbox-columns[data-view=chat] > aside { display: none; }
+.sales-inbox-columns > aside { display: flex; flex-direction: column; gap: 8px; padding: 2px; margin: -2px; }
+
+@container (min-width: 620px) {
+  .sales-inbox-columns { grid-template-columns: minmax(220px, 36%) minmax(0, 1fr); }
+  .sales-inbox-columns[data-view=list] > aside, .sales-inbox-columns[data-view=chat] > aside { display: flex; }
+  .sales-inbox-columns[data-view=list] > .sales-chat, .sales-inbox-columns[data-view=chat] > .sales-chat { display: block; }
+  .sales-back { display: none !important; }
+  .sales-chat[data-empty] .sales-chat-bar { display: none; }
+}
+
+/* ── Client list ──────────────────────────────────────────────────────────── */
+.sales-list-head { font-size: 12px; font-weight: 600; color: var(--cth-ink-500); padding: 0 2px; }
+.sales-conversations .sales-thread {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 10px;
+  padding: 10px 12px; text-align: left; border-radius: var(--cth-radius-md); background: var(--cth-paper-100); box-shadow: var(--cth-shadow-sm);
+}
+.sales-thread strong { grid-column: 1; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.sales-thread .sales-new, .sales-thread .sales-read { grid-column: 2; grid-row: 1; font-size: 12px; white-space: nowrap; }
+.sales-thread .sales-new { padding: 1px 8px; border-radius: var(--cth-radius-pill); background: color-mix(in srgb, var(--sc-new) 14%, transparent); }
+.sales-thread .sales-preview, .sales-thread small { grid-column: 1 / -1; }
+.sales-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; color: var(--cth-ink-700); }
+.sales-thread[data-unread=true] .sales-preview { color: var(--cth-ink-900); font-weight: 500; }
+.sales-thread-state[data-tone=attention] { color: var(--sc-warn-ink); font-weight: 600; }
+.sales-conversations .sales-thread:hover:not(:disabled) { background: var(--cth-paper-100); border-color: var(--cth-brand); }
+.sales-conversations .sales-thread.selected { background: var(--cth-brand-soft); border-color: var(--cth-brand); box-shadow: inset 3px 0 0 var(--cth-brand), var(--cth-shadow-sm); }
+.sales-conversations .sales-more { width: 100%; }
+.sales-new { color: var(--sc-new); font-weight: 600; }
+.sales-read { color: var(--cth-ink-500); }
+
+.sales-empty {
+  display: flex; flex-direction: column; gap: 4px; padding: 18px 14px; text-align: center; color: var(--cth-ink-700);
+  border: 1px dashed var(--cth-ink-300); border-radius: var(--cth-radius-md); background: var(--cth-paper-100);
+}
+.sales-empty small { margin-top: 2px; }
+.sales-chat > .sales-empty { min-height: 160px; justify-content: center; }
+
+/* ── Chat ─────────────────────────────────────────────────────────────────── */
+.sales-chat { background: var(--cth-paper-100); border: 1px solid var(--cth-ink-100); border-radius: var(--cth-radius-lg); }
+.sales-chat > .sales-empty { margin: 12px; }
+.sales-chat-bar {
+  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px;
+  background: var(--cth-paper-100); border-bottom: 1px solid var(--cth-ink-100); border-radius: var(--cth-radius-lg) var(--cth-radius-lg) 0 0;
+}
+.sales-chat-title { flex: 1 1 160px; min-width: 0; }
+.sales-chip.sales-state { font-weight: 600; background: var(--cth-cream-200); }
+.sales-chip.sales-state[data-tone=attention] { background: var(--sc-warn-bg); color: var(--sc-warn-ink); box-shadow: inset 0 0 0 1px var(--sc-warn-edge); }
+.sales-chat-body { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.sales-next {
+  padding: 10px 12px; border-radius: var(--cth-radius-sm); line-height: 1.5;
+  background: var(--cth-cream-200); border-inline-start: 3px solid var(--cth-brand);
+}
+.sales-next.attention { border-inline-start-color: var(--sc-warn-edge); }
+.sales-next p { margin: 2px 0 0; }
+
+/* Messages as chat bubbles: the client on the left, the page's replies on the right. */
+.sales-message-list { display: flex; flex-direction: column; gap: 10px; margin: 4px 0; }
+.sales-message {
+  align-self: flex-start; max-width: 90%; min-width: 0; padding: 9px 12px; border-radius: 14px 14px 14px 4px;
+  background: var(--cth-cream-200); border: 1px solid var(--cth-ink-100);
+}
+.sales-message.out { align-self: flex-end; border-radius: 14px 14px 4px 14px; background: var(--sc-out-bg); border-color: var(--sc-out-edge); color: var(--sc-out-ink); }
+.sales-message small { font-size: 12px; }
+.sales-message.out small { color: var(--sc-out-ink); opacity: 0.75; }
+.sales-message p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.sales-message > strong {
+  display: inline-block; margin-top: 4px; padding: 2px 9px; border-radius: var(--cth-radius-pill);
+  background: var(--sc-warn-bg); color: var(--sc-warn-ink); font-size: 12px; font-weight: 600; line-height: 1.5;
+}
+.sales-image-preview { display: block; max-width: 100%; max-height: 340px; object-fit: contain; border-radius: 8px; margin: 8px 0; }
+.sales-image-failed { font-size: 12px; color: var(--cth-ink-500); }
+
+/* Reply area: the draft (if any), what happens next, and the one button that does it. */
+.sales-reply { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 12px; border-top: 1px solid var(--cth-ink-100); }
+.sales-reply > p { color: var(--cth-ink-700); font-size: 13px; line-height: 1.55; }
+.sales-chat textarea {
+  box-sizing: border-box; width: 100%; padding: 9px 10px; font: inherit; color: inherit; resize: vertical;
+  background: var(--cth-cream-100); border: 1px solid var(--cth-ink-300); border-radius: var(--cth-radius-sm);
+}
+.sales-receipt { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* ── Dark theme ───────────────────────────────────────────────────────────────
+   The light tints become deep tints of the same hue and the inks become light tones
+   of it (≥ 4.5:1 on the tint they sit on). Surfaces and ink already follow --cth-* tokens. */
+:root[data-cth-theme='dark'] .sales-conversations {
+  --sc-ok: #78d6aa;
+  --sc-new: #8ab4f8;
+  --sc-warn-bg: color-mix(in srgb, var(--cth-lemon) 14%, var(--cth-paper-100));  --sc-warn-ink: #e9bd69;  --sc-warn-edge: #8a6d2b;
+  --sc-out-bg: color-mix(in srgb, var(--cth-mint) 16%, var(--cth-paper-100));    --sc-out-ink: #d4f0e1;  --sc-out-edge: #3f7a62;
+}
+.sales-role-navigation{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--cth-ink-100)}.sales-role-navigation button[aria-current="page"]{border-color:var(--cth-brand);font-weight:700}

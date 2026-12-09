@@ -1,0 +1,27 @@
+[Unit]
+Description=Logica Sales Messenger responder
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=singaris
+Group=singaris
+WorkingDirectory=/home/singaris/logica-sales
+Environment=NODE_ENV=production
+Environment=SALES_PORT=3120
+Environment=SALES_DATA_DIR=/home/singaris/logica-sales-data
+Environment=SALES_PUBLIC_ORIGIN=https://sales.logicatechnology.com
+ExecStart=/usr/bin/node /home/singaris/logica-sales/src/start.mjs
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/singaris/logica-sales-data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,144 @@
+---
+gsd_state_version: "1.0"
+status: "Real signed Sales test delivered to server and native Lockon inbox; unread verified; draft and reply/takeover checks pending"
+last_updated: "2026-12-08T04:23:00.000Z"
+state_head: a4801d542164db133816e7930d32f57be2edebf2
+---
+
+Real incoming proof (2026-12-08 12:23 Manila): owner's fresh test at12:21:35
+received as a valid signed event at12:21:36.543. Server200,1conversation,
+inquiries1unread/quotes0/booking0, configuration problems[]. Native actual
+Lockon card shows1unread; Client conversations list shows New/1unread, exact
+message preview/time, assignedLockon/Waitingforteam. Left the conversation
+unopened to preserve owner unread state. Real intake repair verified end-to-end;
+still draft, no client reply, receipt/takeover false. Evidence:
+.workspace/sales-ui-20261208/webhook-fields-proof.json.
+
+Webhook intake correction (2026-12-08 11:56 Manila): owner test from11:43 is
+present in the real configured Page Graph conversation, but zero server intake.
+App-level Page webhook subscription had a verified active callback and NO fields;
+Page-level subscribed_apps did have all4fields. Narrow app subscription repair
+added messages/message_echoes/message_deliveries/message_reads. Fresh GET shows
+all4v27.0 fields and real Meta callback re-verification. No restart/code change,
+draft retained, no client send. Await fresh owner test; do not claim actual
+signed incoming delivery until observed. Evidence: webhook-fields-proof.json in
+.workspace/sales-ui-20261208.
+
+Desktop pairing checkpoint (2026-12-08 11:38 Manila): owner explicitly approved
+30-day revocable read-only desktop access. Signed in to protected inbox and
+completed actual one-time code pairing through native Settings → Sales. Desktop
+connected, Lockon/Feldt/Mileina each displayed Connected and current Last checked.
+Server confirms one Logica desktop device scoped to inquiries/quotes/booking;
+Sales/Stream200, anonymous401. Same saved office/profile, no restart or product
+code change in this activation. Returned original layout with Lockon inbox open.
+Still draft,0real conversations, no signed event/receipt/takeover. Automatic
+reply readiness requires the real owner tester message. No customer/social send.
+Evidence: .workspace/sales-ui-20261208/pairing-proof.json.
+
+Previous Sales UI checkpoint (2026-12-08 Manila): native per-employee unread/list/detail,
+explicit displayed-message Read acknowledgement, role/next action/countdown/history,
+protected exact reply deep links, and revocable read-only desktop pairing are
+implemented. 49 service tests, 21 focused Sales/card/recovery checks, 7 final
+health/addendum checks, both typechecks and final build pass. Three-scope
+cross-review plus fix/addendum verification retain zero findings. Reviewed
+five-file service allowlist deployed with private consistent SQLite backup.
+SIGHUP unexpectedly left the on-failure system unit inactive; temporary owner
+process restored health, then owner renewed Webuzo login and the original enabled
+unit was restored active/running (PID2014136); temporary process stopped. Sales
+and Stream health200, protected API200/anonymous401; draft,0conversations, no real
+signed event. Native same dev profile/D: office restarted (runner52372/main49244).
+Sumeragi's real saved session resumed and answered 'Sumeragi online', confirming
+old context; green AI indicator verified. New crash panel and stale-exit health
+correction activated. Device access confirmation is pending, so native Sales
+inboxes are not yet paired. Contextual Gemini engine and Marketing API publishing
+remain separately pending. No client/social sends, commit or push.
+
+Previous Sales checkpoint (2026-12-08 Manila): owner requested Live and the Meta app
+now shows Published, after existing company privacy/deletion URLs were saved.
+Actual Page subscribed_apps confirms app1193011863682218/all4fields. Gemini and
+FB/IG identity/grant/read checks pass. Owner approved3natural Taglish replies;
+knowledge approval and checked automation coordination saved. Draft mode remains
+with0conversations/signed events and no receipt/takeover. Owner will send the
+personal test later. Existing reply engine selects approved snippets; contextual
+free-form replies are a new recommendation, not implemented. Per-employee/server
+posting design approved and two plans written; user prioritizes working replies
+first. No extension code, client reply/post, commit or push. Earlier notes below
+are historical and superseded by this checkpoint.
+
+2026-12-08 Messenger Sales: reviewed source and41 tests Windows/VPS Node22; syntax/typecheck/build and review addenda passed. Sales-only DNS/TLS/proxy, public health200/root200/auth401, HTTP301 and ACME bypass200 verified; actual protected inbox rendered/authenticated. Enabled/active logica-sales.service PID1918644 runs as singaris3120; Stream PIDs unchanged, no server reboot. Owner completed Meta password step. App Secret and actual v27.0 saved; read/metadata/list permissions added for current Logica only. API Page844378828769093/App1193011863682218/token verified through real adapter and protected server check. Meta HTTPS callback and four-field Page subscription persisted. Three generic reply drafts saved UNAPPROVED. Company AI Studio keys use UVL Tech Tier2; owner project/key choice requested asynchronously, no key revealed/created. Read-only Business Suite check: Meta Business Agent not responding/off, Auto reply/FAQ/Away off, three comment-to-message flows and lead reminder active; none changed. Still need Gemini, owner-approved answers/automation coordination, authorized tester receipt/takeover and App Review/public access. Draft mode, no client/model call, auto activation, commit/push. FB/IG publishing extension pending; preserve existing TikTok/YouTube MCP. See quick/261207-voj-set-up-messenger-webhook-sales-integrati/SUMMARY.md.
+
+2026-12-07 CEO chat cleanup: visible New task / Clear chat uses the existing provider reset queue, preserves tasks/reports/memory and persists an office/agent transcript boundary. Shared Chat/Terminal send gates, explicit unconfirmed-reset recovery and provider/platform scope rules are verified. Final54 focused tests, node/web typechecks and production build passed; expanded untouched automation modules retain3 unrelated assertion failures. Three-scope completion review and independent fix addenda have zero retained findings. Native Main Office shows the button, New task ready and a clean conversation; no live Clear or instruction was issued for verification. No restart, client/social action, commit/push/deploy. See quick/261207-u0q-add-visible-new-task-and-clear-chat-acti/SUMMARY.md.
+
+2026-12-07 report/identity UI: main-task and assignment/report Unread/Read states are explicit; only opening a specific report acknowledges its current revision. Employee cards and focus sidebar show canonical department/position instead of recreation, preserving actual work/error states and AI health. 68 focused tests, node/web typechecks and build passed. Native archived LVO-26 shows All reports read and Read badges; sidebar/strip identity and full CEO name were observed. Source hot reload only; no restart, social/client messages, grant/provider changes or commit/push/deploy. Sales Page inbox replies are feasible but no automatic fallback-reply flow was enabled. See quick/261207-pdb-show-unread-and-read-report-status-in-ma/SUMMARY.md.
+
+2026-12-07 Gemini follow-up: routine page/image inspection uses scoped MCP instead of external browser-output Shell reads. Shared output/profile workspace inclusion rejected and removed; composer-safe account checks and grant-revocation modal retention verified. Browser62 and final queue/delivery/Gemini42 checks pass; both typechecks/build pass. Most recent full suite retains150 exact baseline failures, zero new. Independent completion reviews/addenda have zero remaining findings. YouTube live check passed at12:48PM Asia/Manila for Logica Technology. Actual CEO/Sumeragi/Lichty Gemini flow published the approved FB-only package ONCE on Logica Page61585468153192 at05:04:12Z =13:04:12Manila. Real receipt section12, published alert, live screenshot, exact caption and both photo IDs match post122161642767182271: https://www.facebook.com/61585468153192/posts/122161642767182271. Actual employee report05:08:42Z and accepted manager review05:09:22Z reached CEO; LVO-33 is done. After review/idle, authorized graceful restart activated current runner23112/main32392, owned headless Chrome30108, same saved profile/D: office and Connected browser. Completed unread continuation archived to inbox/.done after exact identity/status/receipt checks; no queued retry remains. Queue menu fix activated; exact current menu path regression-tested without forcing a new live menu. See quick/261207-h4u-fix-gemini-routine-browser-artifact-acce/SUMMARY.md. No commit/push/deploy.
+
+2026-12-07 YouTube correction: real background Studio showed its unsupported-browser notice despite saved login; its own ordinary Skip to YouTube Studio link exposed the actual Logica Technology channel. Account checking now follows only the exact constrained Studio compatibility link once and still requires real dashboard identity.127 focused checks, typechecks/build, two-scope three-round review pass. Full suite retains150 exact pre-task failure titles (1342total/1181pass/11skip); new red baseline adds only3 expected YouTube cases, zero new current failures. Graceful restart activated runner12816/main22172 with saved managed profile. Owner reaffirmed existing FB approval; real CEO/Sumeragi messages lifted old STAND DOWN and resumed same LVO-33 to Lichty (Doing04:02:41Z), same files/caption, FB Page61585468153192 only, duplicate check and receipt required. No publication claimed; post-restart YT check pending until this attempt finishes. See quick/261207-gdj-fix-signed-in-youtube-studio-account-det/SUMMARY.md.
+
+2026-12-07 managed social browser: pinned guarded MCP now owns a persistent app-data Chrome profile, visible owner sign-in and headless background modes. Personal Chrome is untouched; no cookie/token copying. Employee actions pause during sign-in, and explicit revision-bound chooser/dialog recovery prevents stale owner actions.123 focused tests, both typechecks, final build, real local persistence/background click/upload/recovery smoke and independent two-scope multi-round/addendum reviews pass with zero retained findings. Authorized restart activated runner41424/main24444/MCP40636/owned Chrome40456; actual process arguments confirm app-data social-browser, headless, no extension. Existing personal Chrome processes remain alive;13 staff,33 tasks, D: office and platform grants preserved. Native MCP Settings verifies Connected, separate access/account/Last verified and Open platform controls; Facebook correctly shows Sign in needed. Settings left open for initial owner login. LVO-33 remains Blocked and no social post was attempted. No commit/push/deploy. See quick/261207-f60-move-social-mcp-to-a-logica-owned-persis/SUMMARY.md.
+
+2026-12-07 CEO question/queue correction: named pending-question notice, direct Sagutin ang tanong route, explicit new-instruction recipient/queue wording, honest pending header, same-lifecycle refresh recovery and preserved staged attachments are implemented and activated.48 focused checks, both typechecks, final build and two-scope multi-round review/rechecks pass with zero remaining findings. One wider worker-wake-stall assertion fails identically under the pre-task source. Authorized restart retained the dev profile/D: office (runner56516/main55092); native CEO history,13 staff, Chrome Connected, Auto:running and clear Message to CEO · Setsuna observed. The owner's original continuation/Page-switch messages already reached the CEO; no fresh question, synthetic answer/approval or posting instruction was generated for UI testing. LVO-33 receipt remains unverified. No commit/push/deploy. See quick/261207-cwu-explain-and-resolve-ceo-queue-blocked-by/SUMMARY.md.
+
+2026-12-07 guarded social MCP modal fix: corrected fileChooser/dialog preflight conflict for Lichty Gemini. Exact upstream page/modal binding, trusted metadata, current access checks and absence reconciliation preserve platform isolation and no automatic write retries. Final75 focused tests, both typechecks, build, actual pinned MCP local isolated Chrome smoke and independent review/rechecks pass with zero remaining blockers. Authorized restart activated same profile/D: office (runner32128/main28368/guarded MCP1376); native Chrome Connected. Existing LVO-33 remained Blocked at this historical check; no real post or new approval/dispatch, commit/push/deploy. See quick/261207-c27-fix-modal-safe-social-mcp-file-upload-fo/SUMMARY.md.
+
+
+2026-12-07 office task/posting UI and Gemini correction: assignment highlight and desk reservation with one-hour quiet grace, task-linked exact posting package review, responsible next actions, and separate Chrome/account/Last verified indicators are implemented. Actual Gemini paste debounce and open-turn queue admission defects were reproduced and corrected; connected social MCPs now expose exact concrete tool schemas through the same scoped grants. 171 focused tests, both typechecks, final build and independent three-round/addendum reviews pass with zero remaining findings. Authorized restart retained D: work; actual Lichty Gemini response, Facebook MCP access and honest working/busy-queue state verified. Existing LVO-33 publication requires its actual receipt and is not claimed complete. No commit/push/deploy or installer release. See quick/261207-1vp-apply-assigned-worker-desks-posting-revi/SUMMARY.md.
+
+
+2026-12-07 social MCP awareness completed: all staff discover the separate social browser directory with md-social; API integrations may remain empty. Actual CEO corrected its false no-connection claim and explained missing/all/FB-only destinations. Actual Lichty Gemini session checked all four social accounts through their own MCP tools and reported to Sumeragi. A live cache-expiry retry loop was corrected by separating dated verification from current readiness; actual Sumeragi accepted that rule after final activation.61focused tests, node/web typechecks, final build, three-scope deep review and addendum review passed; one Low parser validation issue fixed and independently rechecked. Active office restarted and obsolete video social guide corrected with backup. No publication, credential/grant/provider change, commit/push/deploy. See quick/261207-0s7-fix-social-mcp-discovery-and-explicit-po/SUMMARY.md.
+
+2026-12-06 task-flow correction completed: actual main LVO-26 contains original LVO-25 under Active1, with verified Sumeragi status and whole-task actions. Read acknowledgements persist after restart. Questions are inside Tasks & reports; actionable count uses the same rule as Continue. Final native5page PDF saved in Downloads.54focused checks, typecheck/build and three-round review passed. No commit/push/deploy or social post. See quick/261206-wfp-automatic-main-task-linking-unread-repor/SUMMARY.md.
+
+
+# Current work
+
+December 6 social MCP live acceptance: Lichty's actual Gemini Flash session verified Facebook Logica, Instagram logica_technology, TikTok logicatechnology and YouTube Logica Technology through four separate real tools. Current-profile Chrome automatic reconnect passed after authorized restart. Gemini writable system-settings rejection was corrected with isolated employee user settings, retaining lifecycle hooks, worker auth selector and trust refusals. Facebook management controls and compact YouTube detection fixed; stale observations remain unknown and now say Recheck needed / Last seen. Header has four per-platform status icons. AI paused card text and Resume AI popup removed; backend demand wake retained. Latest 63 focused tests, node/web typechecks and build passed. Independent config/identity reviews retained zero findings after fixes. The native cold-message RW3 retest passed through actual Gemini tools for all four accounts without Resume AI. Queue/startup ordering and failure recovery were corrected, independently reviewed and verified. All four bright header icons and clean employee cards were observed. No publication, source commit/push/deployment or standalone installer release. See [current MCP verification](quick/261206-iqx-replace-social-api-integration-with-logg/VERIFICATION.md).
+
+Historical social API-retirement context (superseded by the implementation status above):
+
+2026-12-06 owner replaced the direct-social API approach with access to the existing logged-in Chrome session through in-app MCP for Lichty and requested a Connected indicator. Removed the previous API runtime/broker/preload/UI/scheduler wiring using the exact original task diff; five wiring files match their pre-integration baseline. Preserved encrypted credentials, durable records, D: office, normal Reports and unrelated dirty edits. 120/120 focused checks, node/web typecheck and build pass. Constrained three-reviewer completion review returned no Certain issues; reviewers had source excerpts only, not filesystem/runtime access. The existing app was not restarted, so source retirement is not activation. New Browser MCP, Gemini worker access and indicator are not implemented. Written architecture awaits owner review: docs/superpowers/specs/2026-12-06-logged-in-browser-mcp-design.md. Primary GSD quick continues inline after the required review. No commit/push/deployment, grant revocation, developer-app deletion or real post. See quick/261206-iqx-replace-social-api-integration-with-logg/SUMMARY.md. Earlier direct-social notes below are historical and superseded.
+
+2026-12-06 direct social source implementation: connection cards, staged OAuth setup, Google desktop PKCE/loopback login, main-only sealed credentials, identity/scope verification, exact owner-approved revision hashing, HMAC-protected durable jobs, restricted Lichty publication, existing Triggers schedules, offline/sleep holds and owner-confirmed existing-attempt recovery are implemented locally. Meta callback setup and TikTok eligibility remain explicit blockers.62 social tests pass; isolated native test transport verified initial cards, failed connection state, old-preload compatibility, approval, overdue, continuation and cancellation. Final typechecks/build pass; full suite retains100 identical baseline failures, zero additions. Completion review fixes are covered. Provider owner login/actual identities, activation and a legitimate separately approved live package remain pending. No commit/push/deployment, existing-app restart or real upload/post. See quick/261206-direct-social/SUMMARY.md.
+
+2026-12-06 local video setup completed: pinned I Hate Editing + ffmpeg-skill + Remotion and local transcription; actual edited TEST MP4 verified, source hashes unchanged. Four export format checks have no failures. Graham's real in-app QA found sandbox-inaccessible WinGet tools/blocked PowerShell scripts; copied hash-identical FFmpeg tools into the office and added a process-local Node runner without policy/permission changes. Actual Graham retest:18PASS,3WARN,0FAIL; listening/full playback remain unverified. Roles/skills updated; Lichty owns approved scheduled posting, Marina must offer a natural voice audition. Native CEO Reports shows Video editor setup.33 focused tests, typechecks/final build and completion review/recheck pass. All four supplied social account links, including YouTube, are unauthenticated; no upload/post/scheduler or Metricool connection. See quick/261206-dlx-set-up-approved-local-video-editing-skil/SUMMARY.md. Owner approved the direct-social spec; written plan awaits review before implementation. No commit/push/deployment/restart.
+
+2026-12-06 crash/engine/status quick task: code, 52 focused regressions, node/web typechecks, final build and three-round review with targeted rechecks are complete. Both Medium review findings were fixed and no findings remain. Owner approved restart; main56604 runs the same dev profile and D: office. Four Gemini Flash role assignments persist; seven Claude staff remain Sonnet5.5. Actual Codex model/list returned GPT-6.1 Sol, so Ian/Graham were corrected from inaccessible6.2 to6.1 through verified UI settings. Native Graham Codex starts without Claude flags. Follow-up Windows ownership repair is verified: only three exact directories changed owner with one-time approval and preserved access/group descriptors. Sandbox remains enabled, setup errors=[], and Graham's actual in-app recovery turn read all five startup files with no blockers in28.5s. Normal app account retained; no permanent elevation or UAC setting change. No product QA or new Gemini generation probe. See quick/261206-bsl-correct-saved-engine-switches-on-wake-an/ACTIVATION.md and .workspace/claude-recovery-20261206/graham-recovery-verified.json.
+
+2026-12-06 Claude recovery: the native CLI remains signed in on Pro (2.1.337). Logica's Windows fallback omitted USERPROFILE/.local/bin/claude.exe when PATH lacked that folder. Added the verified vendor path to the shared sync/async/PTY resolver; 18 focused checks, node typecheck and build pass. One broader command-name assertion is a documented pre-existing failure. Restarted the same profile with no live app sessions; native Claude Pro indicator and a real Claude child process now return. All 10 Claude staff and the new-worker default were saved as Sonnet 5.5 through the app; Codex/Gemini workers were retained. Evidence: .workspace/claude-recovery-20261206/verification.json. No commit/push/deployment. Latest owner steering: move Wang Liu Mei, Lichty, Tieria and Aeolia to Gemini Flash for their research/marketing roles; in progress.
+
+Latest: readable Reports/archive/memory flow implemented, verified and activated after owner-approved restart on 2026-12-06. The same dev profile and D: office were retained, with 13 staff and source reports/notes intact. Native shared product briefs and formatted Questions for owner now load without the old-process restart warning. Archive/Restore, Archived-only Remove, confirmed Saved disabled, separate Update and retry remain as verified. Final77 focused checks, typechecks/build pass; full suite1023/912pass/100samebaselinefail/11skip, zero new failures. Completion review has zero remaining findings. Owner has queued memory requests; their completion/indexing is not yet verified. See [report flow](quick/261205-readable-reports/SUMMARY.md). No commit/push/deployment.
+
+Approved: CEO/manager/employee workflow, job descriptions, full roster, random room activities, all employees' matching isometric avatars and furniture alignment. Latest requests: accurate card/header activity labels, clear AI pause controls, visible CEO AI settings, and Gemini visibility after owner key entry.
+
+Execution: GSD quick, inline in the existing dirty checkout. Baseline copies of affected files are in `../outputs/ceo-workflow-baseline-20261205`. Preserve all pre-existing source edits. Commits are deferred because the user has not requested them.
+
+Task: [CEO and employee functionality](quick/261205-myi-ceo-delegation-through-sumeragi-with-emp/261205-myi-PLAN.md)
+
+Status: implemented and verified locally. All 13 staff are registered in the existing D: office and persist after restart. Live task LVO-1 completed through Ian's own report, Sumeragi's matching acceptance and Setsuna's sourced summary. The Workflow view retains the accepted output and original evidence. Random passive activities now use the pantry, PlayStation, billiards, two actual mattress beds and paired board games; work/waking interrupts them without inventing task status.
+
+Recorded final-code verification: 47 focused checks passed; node/web typechecks and final build completed. The full suite retains the same 100 baseline failure titles (969 total, 858 passed, 11 skipped). Native observations include horizontal mattress sleepers, paired board games and a real Graham task transition. Initial review findings are fixed and rechecked; the expanded final three-reviewer review has zero remaining Certain findings. See [room activity task](quick/261205-rooms-status-driven-office-activities/SUMMARY.md) and its evidence artifacts. No source commit, push or deployment performed. Customer/analytics connections and real business-task validation remain outside this local check.
+
+Avatar update: all 13 staff now use distinct four-view isometric artwork on the floor and in portrait cards. Sleepers follow the mattress length under the blanket, head at the pillow; two exclusive bed claims remain. Board-game bodies/names align to their opposite chairs, whose backrests draw behind them. Dedicated limb animation sheets remain future work. See [team avatar task](quick/261205-t9j-apply-matching-four-view-isometric-artwo/SUMMARY.md).
+
+Claude/CEO entry update: Claude remains authenticated through the VS Code native binary (Pro). Installed selected engines stay visible while usage is pending. The employee panel's Give CEO an idea opens Setsuna's Chat; its files/folder composer and auto delivery are available. Final combined checks: 30 focused passed, node/web typechecks and build passed; full suite 985 tests, 874 passed, the same 100 baseline failure titles, 11 skipped. See [Claude/CEO entry task](quick/261205-claude-visibility-ceo-entry/SUMMARY.md). No commit, push or deployment.
+
+Shared Gemini access: official Gemini CLI 0.72.0 is installed. Owner saved the Google key. Owner-authorized CEO sample now verifies HTTP 200 from gemini-2.5-flash-lite: 3 Sunday post ideas, 46 input + 267 output = 313 Gemini tokens. Sanitized evidence: D:/Logica Virtual Office/workflow-checks/gemini-sample-20261205-1.json; completed CEO Chat report observed. Existing md-secret run helper kept credentials in the child process; no secret value was printed. No engine migration or whole-fleet CLI validation was performed. See [shared Gemini access](quick/261205-shared-gemini/SUMMARY.md).
+
+## Quick Tasks Completed
+
+Live status / CEO settings completed: floor transition subscriptions now drive card/header activity labels without changing employee or task state; AI pause overlay says AI paused / Resume AI. CEO has visible AI settings and direct Google Gemini key navigation. 26 focused passed, node/web typechecks/build passed; 993 suite tests with the same 100 baseline failures. Three-round completion review has zero Certain findings. See [status/CEO task](quick/261205-live-card-status-ceo-engine/SUMMARY.md).
+
+Gemini menu visibility completed: native top bar/menu confirm Google Gemini / API key saved / 0 workers set to Gemini. 32 combined checks and web typecheck/final build passed; full suite retains the same 100 failures (996 total). See [Gemini menu task](quick/261205-gemini-menu-visibility/SUMMARY.md). A saved key is separate from selecting Gemini CLI for employees.
+
+Latest GSD fast: employee detail headers now show their canonical position below their name, with a durable-description fallback for custom hires. All 12 actual employee header element trees were checked against their canonical titles; web typecheck passed. CEO header already names the CEO position. Display-only; no role/assignment change or commit authorized. Evidence: quick/261205-gemini-menu-visibility/position-check.json.
+
+| # | Description | Date | Commit | Status | Directory |
+| --- | ------------- | ------ | -------- | -------- | ----------- |
+| 1 | 261205-scw · Result: Approved CEO isometric floor sprite and portrait applied and verified in the existing D: office | 2026-12-05 | — | — | — |
+| 2 | 261205-t9j · Result: All 12 employees' matching artwork applied; bed and board-game positions corrected | 2026-12-05 | — | — | — |
+| 3 | 261205-claude-visibility-ceo-entry · Result: Claude pending visibility and employee-to-CEO chat shortcut verified | 2026-12-05 | — | — | — |
+| 4 | 261205-live-card-status-ceo-engine · Result: Actual floor activity labels, clear AI pause overlay and visible CEO AI settings | 2026-12-05 | — | — | — |
+| 5 | 261205-gemini-menu-visibility · Result: Native saved-key indicator/menu row, configured worker count and settings links | 2026-12-05 | — | — | — |
+| 6 | 261205-employee-position-labels · Result: Canonical job titles displayed below employee names in the detail header | 2026-12-05 | — | — | — |
+| 7 | Find Claude native Windows install without PATH; save Sonnet defaults for Claude staff (no commit) | 2026-12-06 | uncommitted | verified | .workspace/claude-recovery-20261206 |
+| 261206 | Direct social connections and exact approved worker publishing implemented locally; no commit or activation | 2026-12-06 | uncommitted | source verified, external setup pending | [261206-direct-social](./quick/261206-direct-social/) |

@@ -1,0 +1,12 @@
+export const MARKETING_ORIGIN='https://sales.logicatechnology.com';
+export const MARKETING_PLATFORMS=['facebook','instagram','tiktok','youtube'] as const;
+export type MarketingPlatform=typeof MARKETING_PLATFORMS[number];
+export interface MarketingMedia{id:string;sha256:string;mime:'image/jpeg'|'video/mp4';bytes:number;width:number|null;height:number|null}
+export interface MarketingPackage{taskId:string;caption:string;scheduledAt:number|null;aiGenerated?:boolean;tiktokDisclosure?:'own-business';destinations:{provider:MarketingPlatform;accountId:string;format:'feed'|'reel'}[];media:MarketingMedia[]}
+export interface MarketingReceipt{id:string;url:string;accountId?:string;at:number;verifiedAt?:number}
+export interface MarketingJob{id:string;revision:number;hash:string;state:string;package:MarketingPackage;approval:{revision:number;hash:string;at:number}|null;attempts:{provider:MarketingPlatform;state:string;reason:string;phase:string;receipt:MarketingReceipt|null}[]}
+export interface TikTokMarketingStatus{state:string;account:{id:string;username:string;name:string}|null;postingReady:boolean;checkedAt:number|null;property:{url:string;verified:boolean;checkedAt:number|null}|null;blocker:string}
+export interface MarketingStatus{meta:{state:'checking'|'verified'|'unavailable';checkedAt:number|null;facebook:{id:string;name:string;postingPermission:boolean}|null;instagram:{id:string;name:string;postingPermission:boolean}|null};tiktok?:TikTokMarketingStatus;scopes:string[];serverNow:number}
+export function marketingDestinations(value:string):MarketingPlatform[]{const map:Record<string,MarketingPlatform>={fb:'facebook',facebook:'facebook',ig:'instagram',instagram:'instagram',tiktok:'tiktok',yt:'youtube',youtube:'youtube'};const key=value.trim().toLowerCase();if(['all','lahat'].includes(key))return [...MARKETING_PLATFORMS];const parts=key.split(',').map(x=>map[x.trim()]);if(!parts.length||parts.some(x=>!x))throw new Error('Ask where to post; choose explicit destinations');return [...new Set(parts)];}
+export function manilaSchedule(value:string):number|null{if(!value)return null;if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value))throw new Error('Choose an Asia/Manila date and time');const result=Date.parse(value+':00+08:00');if(!Number.isFinite(result))throw new Error('Invalid scheduled time');return result;}
+export function marketingTime(value:number|null){return value===null?'Post now':new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})+' Manila';}

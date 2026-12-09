@@ -24,6 +24,8 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { parseTasks, type HiveTask } from '../components/TasksKanban';
+import type { OfficeSnapshot } from '@shared/officeWorkflow';
+import type { PresenceTask } from '@shared/workerPresence';
 
 let ledger: HiveTask[] | null = null;
 /** Main's stamp for `ledger`, from hiveTasksSince; '' when it came the old road. */
@@ -36,6 +38,16 @@ const wants = new Map<object, number>();
 let timer: number | null = null;
 let timerMs = 0;
 let inflight: Promise<void> | null = null;
+let workLedger: { tasks: PresenceTask[] | null; workflow: OfficeSnapshot | null } = { tasks: null, workflow: null };
+const workSubs = new Set<() => void>();
+export const readWorkLedger = () => workLedger;
+export function subscribeWorkLedger(cb: () => void): () => void { workSubs.add(cb); return () => { workSubs.delete(cb); }; }
+
+function takeWorkflow(workflow: OfficeSnapshot | null | undefined): void {
+  if (workflow === undefined || JSON.stringify(workflow) === JSON.stringify(workLedger.workflow)) return;
+  workLedger = { ...workLedger, workflow };
+  workSubs.forEach(f => f());
+}
 
 function notify(): void {
   subs.forEach((f) => f());
@@ -51,22 +63,25 @@ export function refreshTaskLedger(): Promise<void> {
     try {
       // The same file is the same ledger: keep the array so subscribers do
       // not render for a tick that changed nothing.
-      const since = typeof api.hiveTasksSince === 'function'
-        ? await api.hiveTasksSince(ledger === null ? '' : stamp).catch(() => null)
-        : null;
+      // Protected employee reports live outside tasks.json. Read their current
+      // projection once with the existing shared poll, including unchanged stamps.
+      const [since, workflow] = await Promise.all([
+        typeof api.hiveTasksSince === 'function' ? api.hiveTasksSince(ledger === null ? '' : stamp).catch(() => null) : null,
+        typeof api.officeWorkflow === 'function' ? api.officeWorkflow().catch(() => undefined) : undefined
+      ]);
       if (since && typeof since.stamp === 'string') {
-        if (!('tasks' in since) && ledger !== null) return;
+        if (!('tasks' in since) && ledger !== null) { takeWorkflow(workflow); return; }
         stamp = since.stamp;
         raw = '';
-        take(since.tasks);
+        take(since.tasks, workflow);
         return;
       }
       const got = await api.hiveTasks();
       const text = JSON.stringify(got ?? null);
-      if (ledger !== null && text === raw) return;
+      if (ledger !== null && text === raw) { takeWorkflow(workflow); return; }
       raw = text;
       stamp = '';
-      take(got);
+      take(got, workflow);
     } catch {
       /* keep the last ledger */
     } finally {
@@ -76,10 +91,14 @@ export function refreshTaskLedger(): Promise<void> {
   return inflight;
 }
 
-function take(got: unknown): void {
+function take(got: unknown, workflow?: OfficeSnapshot): void {
   ledger = parseTasks(got);
+  const rows = Array.isArray(got) ? got : got && typeof got === 'object' && 'tasks' in got ? got.tasks : [];
+  workLedger = { tasks: Array.isArray(rows) ? rows.filter(t => t && typeof t === 'object' && typeof t.id === 'string') : [],
+    workflow: workflow ?? workLedger.workflow };
   byAssignee = null;
   notify();
+  workSubs.forEach(f => f());
 }
 
 function retime(): void {
@@ -100,6 +119,13 @@ function subscribe(cb: () => void): () => void {
   return () => { subs.delete(cb); };
 }
 const read = (): HiveTask[] | null => ledger;
+/** Non-React scene/presence subscribers share the same timer and in-flight read. */
+export function retainTaskLedger(pollMs = 5000): () => void {
+  const token = {};
+  wants.set(token, pollMs); retime();
+  if (ledger === null) void refreshTaskLedger();
+  return () => { wants.delete(token); retime(); };
+}
 /** The ledger as it is right now, for code that is not a hook (the rail's
  *  open mark records which cards were already done). Null before the first read. */
 export function readTaskLedger(): HiveTask[] | null { return ledger; }
@@ -107,15 +133,7 @@ export function readTaskLedger(): HiveTask[] | null { return ledger; }
 /** The ledger, live, shared by every caller. Null until the first read lands. */
 export function useTaskLedger(pollMs = 5000): { tasks: HiveTask[] | null; refresh: () => Promise<void> } {
   const tasks = useSyncExternalStore(subscribe, read, read);
-  useEffect(() => {
-    const token = {};
-    wants.set(token, pollMs);
-    retime();
-    // The first listener reads now; later ones get what is already here and
-    // the next tick, rather than each forcing a read of their own.
-    if (ledger === null) void refreshTaskLedger();
-    return () => { wants.delete(token); retime(); };
-  }, [pollMs]);
+  useEffect(() => retainTaskLedger(pollMs), [pollMs]);
   return { tasks, refresh: refreshTaskLedger };
 }
 
@@ -154,6 +172,7 @@ export function ticketOf(tasks: HiveTask[] | null, assignee: string): HiveTask |
 /** Test seam: forget everything, as a fresh renderer would. */
 export function resetTaskLedgerForTests(): void {
   ledger = null; stamp = ''; raw = ''; byAssignee = null;
+  workLedger = { tasks: null, workflow: null };
   if (timer !== null) { window.clearInterval(timer); timer = null; timerMs = 0; }
   wants.clear();
 }

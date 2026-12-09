@@ -15,6 +15,7 @@
  * check as an explicit boolean rather than as "no row, use the default".
  */
 import { MCP_CATALOG, type McpCatalogEntry } from './mcpCatalog';
+import { BROWSER_MCP_ID, BROWSER_PROVIDERS, SOCIAL_MCP, socialProviderForMcp } from './browserSession';
 
 export interface McpConsent { enabled: boolean }
 export type McpConsentMap = Record<string, McpConsent>;
@@ -25,8 +26,15 @@ export type AgentMcpMap = Record<string, McpConsentMap>;
 export function mcpEnabledFor(entry: McpCatalogEntry, floor: McpConsentMap | undefined, perAgent: AgentMcpMap | undefined, agentId: string): boolean {
   const own = perAgent?.[agentId]?.[entry.id]?.enabled;
   if (typeof own === 'boolean') return own;
+  // Preserve an existing owner grant when the old shared server is split.
+  // A platform's explicit override above always wins, including OFF.
+  if (socialProviderForMcp(entry.id)) {
+    const legacy = perAgent?.[agentId]?.[BROWSER_MCP_ID]?.enabled;
+    if (typeof legacy === 'boolean') return legacy;
+  }
   const floorRow = floor?.[entry.id]?.enabled;
   if (typeof floorRow === 'boolean') return floorRow;
+  if (socialProviderForMcp(entry.id) && typeof floor?.[BROWSER_MCP_ID]?.enabled === 'boolean') return floor[BROWSER_MCP_ID].enabled;
   return entry.defaultEnabled;
 }
 
@@ -50,6 +58,11 @@ export function effectiveMcp(floor: McpConsentMap | undefined, perAgent: AgentMc
 export function withAgentMcp(perAgent: AgentMcpMap | undefined, agentId: string, mcpId: string, enabled: boolean | null): AgentMcpMap {
   const next: AgentMcpMap = { ...(perAgent ?? {}) };
   const row: McpConsentMap = { ...(next[agentId] ?? {}) };
+  const legacy = row[BROWSER_MCP_ID]?.enabled;
+  if (typeof legacy === 'boolean') {
+    for (const provider of BROWSER_PROVIDERS) row[SOCIAL_MCP[provider].id] ??= { enabled: legacy };
+    delete row[BROWSER_MCP_ID];
+  }
   if (enabled === null) delete row[mcpId];
   else row[mcpId] = { enabled };
   if (Object.keys(row).length === 0) delete next[agentId];

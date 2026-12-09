@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "lichty",
+    "name": "Lichty",
+    "character": "custom:logica-lichty",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-c4838116-facc-4bc2-a14e-bdc96bf741a3.png"
+  },
+  {
+    "slug": "wang-liu-mei",
+    "name": "Wang Liu Mei",
+    "character": "custom:logica-wang-liu-mei",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-e8ab2ff2-d3c9-43c4-8d78-705cc342faf3.png"
+  },
+  {
+    "slug": "marina",
+    "name": "Marina",
+    "character": "custom:logica-marina",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-9b323c69-0cd0-4440-887a-4cd94feb03c3.png"
+  },
+  {
+    "slug": "graham",
+    "name": "Graham",
+    "character": "custom:logica-graham",
+    "source": "C:\\Users\\John Ronald\\.codex\\generated_images\\01a244d2-1a80-7fd1-84ac-87e7b5834259\\exec-b8a0031a-d691-45de-9edd-8326bd4f7f04.png"
+  }
+]

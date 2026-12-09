@@ -1,44 +1,66 @@
 /* Design tokens — mirrors tokens.ts. Update both together. */
 :root {
-  /* Base */
-  --cth-cream-50:  #FFFDF5;
-  --cth-cream-100: #FFF8E7;
-  --cth-cream-200: #F4E9C7;
-  --cth-cream-300: #E8D9A0;
-  --cth-paper-100: #FCFAF0;
-  --cth-paper-200: #F0EAD2;
+  /* Base — Logica Virtual Office: cool lavender surfaces, clean white cards.
+     (The token NAMES keep the old cream/paper vocabulary so every component
+     follows the swap; the values are the Logica palette.) */
+  --cth-cream-50:  #FBF9FF;   /* dialogs, raised surfaces */
+  --cth-cream-100: #F4F0FB;   /* app ground, panels */
+  --cth-cream-200: #EAE3F6;   /* hover, headers, wells */
+  --cth-cream-300: #D9CEEC;   /* pressed, disabled fills */
+  --cth-paper-100: #FFFFFF;   /* cards, inputs, terminals */
+  --cth-paper-200: #F6F2FC;
 
-  /* Ink */
-  --cth-ink-900: #1A1320;
-  --cth-ink-700: #3D2E4A;
-  --cth-ink-500: #6B5878;
-  --cth-ink-300: #A899B5;
-  --cth-ink-100: #D9CFE0;
+  /* Ink — deep violet, never pure black */
+  --cth-ink-900: #1E1433;
+  --cth-ink-700: #44336B;
+  --cth-ink-500: #6F5F94;
+  --cth-ink-300: #B3A6D1;   /* structural borders */
+  --cth-ink-100: #E4DCF2;   /* dividers */
+
+  /* Brand — the Logica purple (wall violet on the design board). */
+  --cth-brand:          #6D3FC4;
+  --cth-brand-hover:    #5B2FB0;
+  --cth-brand-ink:      #FFFFFF;                 /* text ON the brand fill */
+  --cth-brand-soft:     #EDE6FA;
+  --cth-brand-gradient: linear-gradient(135deg, #8157DB 0%, #5A32B4 100%);
+  --cth-teal:           #3F9C98;                 /* the board's second colour */
+
+  /* Shape + depth — soft, layered, violet-tinted (replaces the 1990s hard
+     offset shadow and square corners). */
+  --cth-radius-sm: 6px;
+  --cth-radius-md: 10px;
+  --cth-radius-lg: 14px;
+  --cth-radius-pill: 999px;
+  --cth-shadow-sm: 0 1px 2px rgba(48, 24, 96, 0.08), 0 1px 1px rgba(48, 24, 96, 0.04);
+  --cth-shadow-md: 0 4px 14px rgba(48, 24, 96, 0.10), 0 1px 3px rgba(48, 24, 96, 0.06);
+  --cth-shadow-lg: 0 18px 48px rgba(40, 18, 84, 0.22), 0 4px 12px rgba(40, 18, 84, 0.10);
+  --cth-ring: 0 0 0 3px rgba(109, 63, 196, 0.28);
+  --cth-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   /* Accents — v0.3.4 recalibration: same hues, professional saturation.
      The originals (#FFD93D, #FF6B6B, …) were full-saturation arcade tones that
      read as noise at UI density; these sit in the calmer band that products
      like Linear/Radix use — recognizable color, no glare. */
-  --cth-coral: #D96A62;       --cth-coral-light: #F3D3CD;
-  --cth-mint:  #5CA97A;       --cth-mint-light:  #D2E7DA;
-  --cth-sky:   #4F9FAF;       --cth-sky-light:   #CFE5E9;
-  --cth-lemon: #DCAB3C;       --cth-lemon-light: #F3E4BC;
-  --cth-lilac: #9482D3;       --cth-lilac-light: #E0DAF2;
-  --cth-peach: #D99168;       --cth-peach-light: #F3DACA;
+  --cth-coral: #E06C66;       --cth-coral-light: #FADDDA;
+  --cth-mint:  #4DB38A;       --cth-mint-light:  #D6F0E4;
+  --cth-sky:   #45A4B6;       --cth-sky-light:   #D3ECF1;
+  --cth-lemon: #E2B04A;       --cth-lemon-light: #F8EACB;   /* amber: warnings + metrics only; chrome uses --cth-accent */
+  --cth-lilac: #A88BEA;       --cth-lilac-light: #E7DFFA;
+  --cth-peach: #E39A72;       --cth-peach-light: #F8E0D2;
 
   /* Status — same recalibration; hue meanings unchanged */
-  --cth-status-idle:     #A199AB;
+  --cth-status-idle:     #A59DB8;
   --cth-status-sleeping: var(--cth-status-idle);
   --cth-status-sleeping-tint: var(--cth-status-idle-tint);
   --cth-dot-idle:        var(--cth-status-idle);      /* 0.5.3 bug 16, see the professional blocks */
-  --cth-status-thinking: #4F9FAF;
-  --cth-status-working:  #DCAB3C;
+  --cth-status-thinking: #45A4B6;
+  --cth-status-working:  #E2B04A;
   --cth-dot-working:     var(--cth-status-working);
-  --cth-status-waiting:  #6D87D6;
-  --cth-status-blocked:  #D96A62;
-  --cth-status-success:  #5CA97A;
-  --cth-status-ghost:    #D9D3DE;
-  --cth-status-compacting: #8F7CC7; /* #5C — mid-/compact, "boxing up context" */
+  --cth-status-waiting:  #7A8FE0;
+  --cth-status-blocked:  #E06C66;
+  --cth-status-success:  #4DB38A;
+  --cth-status-ghost:    #DDD6EA;
+  --cth-status-compacting: #8E74D6; /* #5C — mid-/compact, "boxing up context" */
   --cth-status-looping:    #D6903F; /* #5C — circuit-breaker armed (runaway) */
   --cth-status-typing:     #C89838; /* unsent text on the prompt — queue is held */
 
@@ -58,7 +80,9 @@
      Mono (code/terminal). Pixelify/VT323 were the main readability drag. */
   /* Press Start 2P is latin-only by design. CJK and Arabic text in a display
      slot falls through to a system face rather than to generic monospace. */
-  --cth-font-display: "Press Start 2P", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace;
+  /* Logica: the display slot is Inter (bold, tracked) rather than the pixel
+     face — Press Start 2P stays bundled for the splash wordmark only. */
+  --cth-font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif;
   --cth-font-ui:      "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", sans-serif;
   --cth-font-mono:    "JetBrains Mono", ui-monospace, "SF Mono", Menlo, "PingFang SC", "Microsoft YaHei", "Noto Sans Mono CJK SC", "Noto Sans CJK SC", "Geeza Pro", "Noto Naskh Arabic", "Segoe UI Historic", monospace;
 
@@ -81,9 +105,9 @@
 
   /* Type scale — v0.3.4: one step tighter (Inter reads larger than Pixelify
      at equal px, and the controls were oversized) */
-  --cth-text-display-lg: 16px;
-  --cth-text-display-md: 12px;
-  --cth-text-display-sm: 8px;
+  --cth-text-display-lg: 18px;
+  --cth-text-display-md: 13px;
+  --cth-text-display-sm: 11px;
   --cth-text-body-lg:    16px;
   --cth-text-body-md:    14px;
   --cth-text-body-sm:    13px;
@@ -91,16 +115,16 @@
   --cth-text-mono-sm:    13px;
 
   /* Line heights — integer multiples */
-  --cth-lh-display-lg: 24px;
+  --cth-lh-display-lg: 26px;
   --cth-lh-display-md: 20px;
-  --cth-lh-display-sm: 12px;
+  --cth-lh-display-sm: 16px;
   --cth-lh-body-lg:    24px;
   --cth-lh-body-md:    20px;
   --cth-lh-body-sm:    18px;
   --cth-lh-mono:       20px;
 
   /* Hard drop shadow — no blur, softer than before */
-  --cth-shadow-hard: 3px 3px 0 rgba(26, 19, 32, 0.14);
+  --cth-shadow-hard: var(--cth-shadow-md);   /* name kept; the shadow is soft now */
 
   /* Panel borders — v0.3.4: single hairlines. The old three-layer package
      boxed every surface in thick chrome; structure now comes from surface
@@ -110,15 +134,15 @@
      accents are LIGHT surfaces in BOTH themes, so this is dark in both — using
      ink-900 here inverts with the theme and paints near-white on a pale accent,
      which is the one place the theme switch actively hurts legibility. */
-  --cth-on-accent: #1A1320;
+  --cth-on-accent: #1E1433;
   /* The accent names some screens read. Classic's accent is its lemon,
      mixed from tokens the dark theme restates, so one definition serves both
      themes. */
-  --cth-accent: var(--cth-lemon);
-  --cth-accent-hover: color-mix(in srgb, var(--cth-lemon) 80%, white);
+  --cth-accent: var(--cth-lilac);
+  --cth-accent-hover: color-mix(in srgb, var(--cth-lilac) 80%, white);
   --cth-accent-ink: var(--cth-on-accent);
-  --cth-accent-text: color-mix(in srgb, var(--cth-lemon) 55%, var(--cth-ink-900));
-  --cth-accent-soft: color-mix(in srgb, var(--cth-lemon) 20%, var(--cth-cream-50));
+  --cth-accent-text: color-mix(in srgb, var(--cth-brand) 85%, var(--cth-ink-900));
+  --cth-accent-soft: color-mix(in srgb, var(--cth-lilac) 22%, var(--cth-cream-50));
 
   --cth-panel-border-inset:    inset 0 0 0 1px var(--cth-ink-100);
   --cth-panel-border-terminal: inset 0 0 0 1px var(--cth-ink-300);
@@ -154,37 +178,45 @@
 :root[data-cth-theme='dark'] {
   /* Base surfaces — a graded elevation ramp, darkest where light mode was
      lightest. Neutral with a whisper of the brand's violet warmth. */
-  --cth-cream-50:  #17171B;   /* app ground — dark, deliberately NOT black */
-  --cth-cream-100: #1D1D22;
-  --cth-cream-200: #26262C;
-  --cth-cream-300: #313139;
-  --cth-paper-100: #1A1A1F;   /* cards, inputs, terminals */
-  --cth-paper-200: #222229;
+  --cth-cream-50:  #16111F;   /* app ground — deep violet, deliberately NOT black */
+  --cth-cream-100: #1C1628;
+  --cth-cream-200: #261E37;
+  --cth-cream-300: #32284A;
+  --cth-paper-100: #191323;   /* cards, inputs, terminals */
+  --cth-paper-200: #21192F;
 
-  /* Ink → off-white text ramp (never #FFF — glare) */
-  --cth-ink-900: #DEDBD6;   /* 10.9-13.0:1 — primary text, warm off-white */
-  --cth-ink-700: #B3B0AC;   /*  7.0-8.3:1  — secondary text */
-  --cth-ink-500: #96919F;   /*  4.9-5.8:1  — tertiary / hints */
-  --cth-ink-300: #787684;   /*  3.4-4.0:1  — BORDERS. must stay >= 3.0 */
-  --cth-ink-100: #3E3D46;   /*  1.4-1.7:1  — dividers, meant to recede */
+  /* Ink → lavender-white text ramp (never #FFF — glare) */
+  --cth-ink-900: #E8E2F4;   /* primary text */
+  --cth-ink-700: #BCB1D6;   /* secondary text */
+  --cth-ink-500: #9A8DBA;   /* tertiary / hints */
+  --cth-ink-300: #7D70A2;   /* BORDERS. must stay >= 3.0 */
+  --cth-ink-100: #3B3057;   /* dividers, meant to recede */
+
+  --cth-brand:          #A88BEA;
+  --cth-brand-hover:    #BAA2F0;
+  --cth-brand-ink:      #1B1030;
+  --cth-brand-soft:     #2D2347;
+  --cth-brand-gradient: linear-gradient(135deg, #B79CF2 0%, #8E6BE0 100%);
+  --cth-teal:           #5FBDB8;
+  --cth-ring: 0 0 0 3px rgba(168, 139, 234, 0.38);
 
   /* Accents — one step lighter/softer than the light set so they read on dark
      without fluorescing */
-  --cth-coral: #E08C82;       --cth-mint:  #74C096;
-  --cth-sky:   #6FB3C4;       --cth-lemon: #CFAA57;
-  --cth-lilac: #A896E3;       --cth-peach: #DFA57F;
+  --cth-coral: #E58F86;       --cth-mint:  #6FC9A2;
+  --cth-sky:   #6DBBCB;       --cth-lemon: #D6B15C;
+  --cth-lilac: #B09AF0;       --cth-peach: #E4A883;
 
   /* Accent "-light" fills double as chip/selection backgrounds — deep muted
      versions so light text (ink-900) stays readable on top. */
-  --cth-coral-light: #3B2724;
-  --cth-mint-light:  #1E3227;
-  --cth-sky-light:   #1F3238;
-  --cth-lemon-light: #332C1D;
-  --cth-lilac-light: #2B2740;
-  --cth-peach-light: #352822;
+  --cth-coral-light: #3D2530;
+  --cth-mint-light:  #1D3331;
+  --cth-sky-light:   #1E3040;
+  --cth-lemon-light: #36301F;
+  --cth-lilac-light: #2D2347;
+  --cth-peach-light: #392A2B;
 
   /* Status — dark-tuned counterparts (same hue language) */
-  --cth-status-idle:     #6F6C77;
+  --cth-status-idle:     #70688A;
   --cth-dot-idle:        var(--cth-status-idle);
   --cth-status-thinking: #64ACBB;
   --cth-status-working:  #D8B052;
@@ -200,5 +232,8 @@
   --cth-status-typing:     #CBA24A;
 
   /* Hard shadow reads as depth, not void */
-  --cth-shadow-hard: 4px 4px 0 rgba(0, 0, 0, 0.45);
+  --cth-shadow-hard: var(--cth-shadow-md);
+  --cth-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --cth-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.30);
+  --cth-shadow-lg: 0 22px 56px rgba(0, 0, 0, 0.60), 0 4px 14px rgba(0, 0, 0, 0.35);
 }

@@ -516,14 +516,14 @@ function HubTabs({ value, onChange }: { value: HubTab; onChange: (v: HubTab) => 
   const tabs: HubTab[] = ['apps', 'providers', 'keys'];
   return (
     <div role="tablist" aria-label={t('integrations.hub.head.title')} data-integrations-tabs={value}
-      style={{ display: 'flex', flexShrink: 0, background: 'var(--cth-cream-200)', boxShadow: 'inset 0 -1px 0 var(--cth-ink-900)' }}>
+      style={{ display: 'flex', flexShrink: 0, background: 'var(--cth-cream-200)', boxShadow: 'inset 0 -1px 0 var(--cth-ink-100)' }}>
       {tabs.map((v) => {
         const active = v === value;
         return (
           <button key={v} type="button" role="tab" aria-selected={active} onClick={() => onChange(v)} style={{
             flex: 1, height: 32, padding: '0 10px', border: 'none', cursor: 'pointer',
             background: active ? 'var(--cth-cream-100)' : 'transparent',
-            boxShadow: active ? 'inset 0 0 0 1px var(--cth-ink-900)' : 'none',
+            boxShadow: active ? 'inset 0 0 0 1px var(--cth-brand)' : 'none',
             fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '14px', textTransform: 'uppercase',
             color: active ? 'var(--cth-ink-900)' : 'var(--cth-ink-500)'
           }}>{t(`integrations.hub.tab.${v}`)}</button>
@@ -565,7 +565,7 @@ function ItemRow({ row: r, selected, onPick, tile = false }: { row: Row; selecte
       style={{
         width: '100%', display: 'grid', gridTemplateColumns: `${r.compact ? 24 : 32}px minmax(0, 1fr) auto`, gap: '0 9px', alignItems: 'center', margin: 0, padding: 6,
         border: 'none', cursor: 'pointer', font: 'inherit', textAlign: 'start', color: 'var(--cth-ink-900)',
-        boxShadow: selected ? 'inset 3px 0 0 var(--cth-lemon)' : tile ? 'inset 0 0 0 1px var(--cth-ink-300)' : 'none',
+        boxShadow: selected ? 'inset 3px 0 0 var(--cth-accent)' : tile ? 'inset 0 0 0 1px var(--cth-ink-300)' : 'none',
         background: selected ? 'var(--cth-cream-200)' : hover ? 'var(--cth-cream-50)' : tile ? 'var(--cth-cream-100)' : 'transparent'
       }}
     >

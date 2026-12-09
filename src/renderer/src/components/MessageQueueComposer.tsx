@@ -21,6 +21,8 @@ import { attachWants, type AttachWant } from '@shared/attachDialog';
 import { SeasonCorner } from './season/SeasonCorner';
 import { Ignite } from './season/Kit';
 import { notePersonSent } from './season/seasonEvents';
+import { useQuestionOpen } from '@/store/openQuestions';
+import { chatSubmissionBlock, useChatReset } from './useChatReset';
 
 const EMPTY_QUEUE: QueuedMessage[] = [];
 
@@ -34,6 +36,8 @@ interface Attachment {
 
 export interface MessageQueueComposerProps {
   agent: Agent;
+  /** Drafts and queue recovery stay available while a requested chat reset is unconfirmed. */
+  sendBlockedReason?: string;
 }
 
 /**
@@ -41,8 +45,10 @@ export interface MessageQueueComposerProps {
  * messages park in a per-agent queue and are submitted to the agent's Claude
  * TUI one-by-one as soon as it goes idle (see useHive's flush loop).
  */
-export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
+export function MessageQueueComposer({ agent, sendBlockedReason }: MessageQueueComposerProps) {
   const { t } = useTranslation();
+  const chatReset = useChatReset(agent);
+  const blockedReason = sendBlockedReason || chatReset.sendBlockedReason;
   // The agent menu's Message (0.5.3, F25): open the agent, then put the
   // caret here. A window event rather than a store field, because focus is
   // a one-off, not state anyone else reads.
@@ -74,7 +80,8 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
   const composerFontSize = useTerminalFontSize();
   const composerLineHeight = Math.round(composerFontSize * 1.4);
 
-  const idle = agent.status === 'idle';
+  const questionOpen = useQuestionOpen(agent.id, agent.exit ? undefined : agent.ptyId);
+  const idle = agent.status === 'idle' && !questionOpen;
 
   // Only the god/Michael agent gets the delegation toggle. Default OFF.
 
@@ -122,10 +129,10 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
     if (atts.length) addAttachments(atts);
   };
 
-  const canSend = !!text.trim() || attachments.length > 0;
+  const canSend = !blockedReason && (!!text.trim() || attachments.length > 0);
 
   const queueIt = () => {
-    if (!canSend) return;
+    if (!canSend || chatSubmissionBlock(agent)) return;
     // Prepend an "Attached files:" block using the same path-based convention as
     // the Slack inbound path (useHive.ts) so agents Read the files directly.
     const body = attachments.length
@@ -174,6 +181,8 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
 
   const statusHint = queue.length === 0
     ? null
+    : questionOpen
+    ? 'Naghihintay ng sagot mo. Hindi pa naipadala ang mga instruction na ito.'
     : block === 'draft'
     ? t('queueComposer.heldDraft', { name: agent.name })
     : block === 'picker'
@@ -201,7 +210,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
         // The season's corner is placed against this root.
         position: 'relative',
         flexShrink: 0,
-        borderTop: '1px solid var(--cth-ink-700)',
+        borderTop: '1px solid var(--cth-ink-100)',
         background: 'var(--cth-cream-100)',
         display: 'flex',
         flexDirection: 'column',
@@ -212,7 +221,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
       <SeasonCorner agent={agent} crowded={queue.length > 0} />
       {dragOver && (
         <span style={{
-          fontFamily: 'var(--cth-font-display)', fontSize: 9, lineHeight: '12px',
+          fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '15px',
           color: 'var(--cth-ink-700)', textAlign: 'center'
         }}>{t('queueComposer.dropToAttach')}</span>
       )}
@@ -237,12 +246,12 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <span style={{
           fontFamily: 'var(--cth-font-display)',
-          fontSize: 9, lineHeight: '12px',
+          fontSize: 11, lineHeight: '15px',
           color: 'var(--cth-ink-700)'
-        }}>{t('queueComposer.queue')}</span>
+        }}>{questionOpen ? 'NAKA-QUEUE NA INSTRUCTIONS' : `Message to ${agent.isGod ? `CEO · ${agent.name}` : agent.name}`}</span>
         {queue.length > 0 && (
           <span style={{
-            fontSize: 11, padding: '1px 6px 0',
+            fontSize: 12, padding: '1px 6px 0',
             background: 'var(--cth-cream-200)',
             boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
             fontFamily: 'var(--cth-font-ui)', color: 'var(--cth-ink-900)'
@@ -256,7 +265,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
             style={{
               fontSize: 12,
               color: idle ? 'var(--cth-ink-700)' : 'var(--cth-ink-500)',
-              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
+              whiteSpace: 'normal'
             }}
           >{statusHint}</span>
         )}
@@ -297,6 +306,14 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
           >{t('queueComposer.clearAll')}</button>
         )}
       </div>
+      {questionOpen && <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--cth-ink-700)' }}>
+        Ang box na ito ay para sa bagong instruction; hindi nito sinasagutan ang naghihintay na tanong.
+        {' '}<button type="button" onClick={() => {
+          const state = useStore.getState();
+          if (agent.isGod) state.requestCommandCenterTab('terminal');
+          else state.setSidebarTab('terminal');
+        }} style={{ font: 'inherit', fontWeight: 600, cursor: 'pointer', border: 'none', background: 'transparent', color: 'var(--cth-ink-900)', textDecoration: 'underline' }}>Sagutin ang tanong</button>
+      </div>}
 
       {/* Pending list */}
       {queue.length > 0 && (
@@ -311,7 +328,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
               agentId={agent.id}
               agentName={agent.name}
               message={m}
-              paused={deliveryPaused}
+              paused={deliveryPaused && !questionOpen}
               onSendNow={() => releaseQueuedMessage(agent.id, m.id)}
               onRemove={() => withdrawQueuedMessage(agent.id, m.id)}
             />
@@ -359,6 +376,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
       {/* Composer — full-width input above a single tidy control bar (cc-ui-polish),
           with file/image attachment chips + paste-to-attach (rich-composer). */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {blockedReason && <small role="status" style={{ color: 'var(--cth-ink-700)', lineHeight: 1.4 }}>{blockedReason} You can keep writing your draft.</small>}
         <textarea
           ref={boxRef}
           dir={rtl ? 'auto' : undefined}
@@ -368,7 +386,8 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
           onKeyDown={onKey}
           onPaste={onPaste}
           rows={5}
-          placeholder={idle ? t('queueComposer.messagePlaceholder', { name: agent.name }) : t('queueComposer.busyPlaceholder', { name: agent.name })}
+          aria-label={`New instruction for ${agent.name}`}
+          placeholder={questionOpen ? 'Bagong instruction lang dito — mapupunta sa queue. Para sumagot, pindutin ang “Sagutin ang tanong” sa itaas.' : idle ? t('queueComposer.messagePlaceholder', { name: agent.name }) : t('queueComposer.busyPlaceholder', { name: agent.name })}
           style={{
             width: '100%',
             resize: 'vertical',
@@ -406,7 +425,7 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
           {/* Halloween (Track W4a): Send is a candle. */}
           <PixelButton variant="primary" size="sm" onClick={queueIt} disabled={!canSend} dataAttrs={{ 'data-cth-ignite': '1' }} style={{ position: 'relative' }}>
             <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              {t('commandBar.send')} <Icon name="arrow-right" />
+              {questionOpen ? 'I-queue ang instruction' : t('commandBar.send')} <Icon name="arrow-right" />
             </span>
             <Ignite />
           </PixelButton>

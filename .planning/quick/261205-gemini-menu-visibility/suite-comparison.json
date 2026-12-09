@@ -1,0 +1,14 @@
+{
+  "baseline": "../261205-live-card-status-ceo-engine/full-suite.log",
+  "baselineTitles": 100,
+  "currentTitles": 100,
+  "summary": [
+    "ℹ tests 996",
+    "ℹ pass 885",
+    "ℹ fail 100",
+    "ℹ skipped 11"
+  ],
+  "newFailures": [],
+  "resolvedFailures": [],
+  "sameFailureTitles": true
+}

@@ -17,7 +17,8 @@ export interface PixelButtonProps {
 }
 
 const heightBySize: Record<Size, number> = { sm: 24, md: 32, lg: 40 };
-const padBySize: Record<Size, string> = { sm: '0 8px', md: '0 12px', lg: '0 16px' };
+const padBySize: Record<Size, string> = { sm: '0 10px', md: '0 14px', lg: '0 18px' };
+const radiusBySize: Record<Size, number> = { sm: 8, md: 10, lg: 12 };
 
 export function PixelButton({
   variant = 'primary',
@@ -50,33 +51,36 @@ export function PixelButton({
 
   const office = (() => {
     switch (variant) {
+      // Logica: primary is the brand-violet gradient with a soft lift; the rest
+      // are quiet surfaces with a hairline. `lift` is the drop shadow that sits
+      // under the hairline at rest.
       case 'primary':
         return {
-          fill:    disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-ink-700)' : 'var(--cth-ink-900)'),
-          text:    disabled ? disabledText : 'var(--cth-cream-50)',
-          border:  'var(--cth-ink-900)',
-          shadow:  'var(--cth-ink-900)'
+          fill:    disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-brand-hover)' : 'var(--cth-brand-gradient)'),
+          text:    disabled ? disabledText : 'var(--cth-brand-ink)',
+          border:  disabled ? 'var(--cth-ink-300)' : 'transparent',
+          lift:    disabled ? 'none' : 'var(--cth-shadow-md)'
         };
       case 'secondary':
         return {
-          fill:    disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-cream-200)' : 'var(--cth-cream-100)'),
+          fill:    disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-brand-soft)' : 'var(--cth-paper-100)'),
           text:    disabled ? disabledText : 'var(--cth-ink-900)',
-          border:  'var(--cth-ink-300)',
-          shadow:  'var(--cth-ink-100)'
+          border:  hover && !disabled ? 'var(--cth-brand)' : 'var(--cth-ink-300)',
+          lift:    disabled ? 'none' : 'var(--cth-shadow-sm)'
         };
       case 'ghost':
         return {
-          fill:    hover ? 'var(--cth-cream-200)' : 'transparent',
+          fill:    hover && !disabled ? 'var(--cth-cream-200)' : 'transparent',
           text:    disabled ? disabledText : 'var(--cth-ink-700)',
           border:  'var(--cth-ink-300)',
-          shadow:  'var(--cth-ink-100)'
+          lift:    'none'
         };
       case 'destructive':
         return {
           fill:    disabled ? 'var(--cth-cream-300)' : (hover ? 'var(--cth-coral-light)' : 'var(--cth-coral)'),
           text:    disabled ? disabledText : 'var(--cth-ink-900)',
-          border:  'var(--cth-ink-500)',
-          shadow:  'var(--cth-ink-300)'
+          border:  'transparent',
+          lift:    disabled ? 'none' : 'var(--cth-shadow-sm)'
         };
     }
   });
@@ -123,11 +127,12 @@ export function PixelButton({
         background: palette.fill,
         color: palette.text,
         border: 'none',
-        // v0.3.4: 1px hairline + 1px lift — the 2px chrome read as heavy boxes
+        borderRadius: radiusBySize[size],
         boxShadow: pressed && !disabled
           ? `inset 0 0 0 1px ${palette.border}`
-          : `inset 0 0 0 1px ${palette.border}, 0 1px 0 ${palette.shadow}`,
-        transform: pressed && !disabled ? 'translateY(1px)' : 'none',
+          : `inset 0 0 0 1px ${palette.border}, ${palette.lift}`,
+        transform: pressed && !disabled ? 'translateY(1px) scale(0.985)' : 'none',
+        fontWeight: 600,
         fontFamily: 'var(--cth-font-ui)',
         fontSize: size === 'lg' ? 'var(--cth-text-body-md)' : 'var(--cth-text-body-sm)',
         cursor: disabled ? 'not-allowed' : 'pointer',

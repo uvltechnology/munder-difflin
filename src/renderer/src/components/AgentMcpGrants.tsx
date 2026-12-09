@@ -4,12 +4,13 @@
  * Saved at once through updateConfig, like the defaults beside it; the agent
  * gets the change the next time it starts.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HarnessConfig } from '@/store/config';
 import { useStore } from '@/store/store';
 import { MCP_CATALOG } from '@shared/mcpCatalog';
-import { hasOwnMcpRow, mcpEnabledFor, withAgentMcp } from '@shared/agentMcp';
+import { hasOwnMcpRow, mcpEnabledFor } from '@shared/agentMcp';
+import { BROWSER_MCP_ID, socialProviderForMcp } from '@shared/browserSession';
 
 const labelStyle: React.CSSProperties = {
   fontFamily: 'var(--cth-font-display)',
@@ -39,17 +40,20 @@ export function AgentMcpGrants({ config }: { config: HarnessConfig }) {
   // The map as saved last, so two changes in a row build on each other.
   const [perAgent, setPerAgent] = useState(config.agentMcp);
   const [note, setNote] = useState('');
+  useEffect(() => { setPerAgent(config.agentMcp); }, [config.agentMcp]);
 
   const choiceFor = (mcpId: string): Choice => {
-    if (!hasOwnMcpRow(perAgent, agentId, mcpId)) return 'floor';
+    if (!hasOwnMcpRow(perAgent, agentId, mcpId)) {
+      const legacy = perAgent?.[agentId]?.[BROWSER_MCP_ID]?.enabled;
+      return socialProviderForMcp(mcpId) && typeof legacy === 'boolean' ? legacy ? 'on' : 'off' : 'floor';
+    }
     return perAgent?.[agentId]?.[mcpId]?.enabled ? 'on' : 'off';
   };
 
   const pick = async (mcpId: string, choice: Choice) => {
-    const next = withAgentMcp(perAgent, agentId, mcpId, choice === 'floor' ? null : choice === 'on');
     try {
-      await window.cth.updateConfig({ agentMcp: next });
-      setPerAgent(next);
+      const next = await window.cth.setAgentMcp(agentId, mcpId, choice === 'floor' ? null : choice === 'on');
+      setPerAgent(next.agentMcp);
       setNote(t('mcpGrants.saved', 'Saved. The agent gets it the next time it starts.'));
     } catch {
       setNote(t('mcpDefaults.couldNotSave'));

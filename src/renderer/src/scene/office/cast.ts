@@ -1,7 +1,7 @@
 // The Office cast — roster metadata + sprite frames.
 //
-// Both the static portraits (cards / picker) and the in-scene walking sprites are
-// fully custom-drawn from the same per-character recipes in portraitArt.ts:
+// The Logica roster uses identity-matched four-view isometric images.
+// Other in-scene walking sprites are custom-drawn from recipes in portraitArt.ts:
 // the scene sprite reuses the portrait's exact head/face/clothing and adds legs,
 // so an agent on the office floor looks identical to its card. The LimeZu base
 // sheets are no longer used for the cast. See assets/ATTRIBUTION.md.
@@ -11,6 +11,8 @@
 // kind of character it is drawing.
 
 import { Texture } from 'pixi.js';
+import { getIsometricArt } from './isometricArt';
+import { createIsometricFrames } from './isometricFrames';
 import { recipeKey } from '@shared/avatars';
 import { paintPortrait, resolveRecipe, sceneFrameBufs, costumeOf, SCENE_W, SCENE_H } from './portraitArt';
 
@@ -54,6 +56,30 @@ function bufToTexture(buf: Uint8ClampedArray): Texture {
  * three walk frames are stand / step-left / step-right.
  */
 export async function getCastFrames(name: OfficeCharacterName): Promise<Texture[][]> {
+  const artwork = getIsometricArt(name);
+  if (artwork) {
+    const key = `${name}|${artwork.url}`;
+    const cached = frameCache.get(key);
+    if (cached) return cached;
+    try {
+      // Match the floor's image-element loader. Pixi's Assets loader probes a
+      // blob worker, which this renderer's existing CSP deliberately disallows.
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error(`Failed to load the isometric sheet for ${name}`));
+        img.src = artwork.url;
+      });
+      const atlas = Texture.from(image);
+      // Detailed source art is reduced to the existing logical character size.
+      atlas.source.scaleMode = 'linear';
+      const frames = createIsometricFrames(atlas.source, artwork.sheet);
+      frameCache.set(key, frames);
+      return frames;
+    } catch (error) {
+      console.warn(`Isometric art unavailable for ${name}; using the existing avatar.`, error);
+    }
+  }
   // The costume is part of the key: turning the season off or on hands out
   // fresh textures instead of the ones drawn for the other look.
   const recipe = resolveRecipe(name);

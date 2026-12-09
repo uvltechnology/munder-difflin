@@ -1,6 +1,8 @@
+import { LOGICA_BOSS_CHARACTER, resolveGodName } from '@shared/godIdentity';
 import { create } from 'zustand';
 import type { AccentColorName } from '@/design/tokens';
-import type { OfficeCharacterName } from '@/scene/office/castRoster';
+import { DEFAULT_CHARACTER, type OfficeCharacterName } from '@/scene/office/castRoster';
+import { officeRoleCharacter } from '@shared/officeRoles';
 import type { CustomAvatar } from '@shared/avatars';
 import { retireRestorableLists } from '@/hooks/restoreGate';
 import { setCustomAvatars } from '@/scene/office/avatarRegistry';
@@ -227,7 +229,7 @@ export interface QueuedStuck {
 // 'files' retired in v0.3.4 (the per-agent IDE button superseded it) — a
 // persisted 'files' selection falls back to 'terminal' on load. 'git' added in
 // v0.3.4: at-a-glance branch/status/log without opening the IDE.
-export type SidebarTab = 'terminal' | 'history' | 'messages' | 'traces' | 'git';
+export type SidebarTab = 'terminal' | 'history' | 'messages' | 'traces' | 'git' | 'conversations' | 'marketing';
 
 /** Lifecycle of the god agent ("Michael") bootstrap on launch.
  *  'booting' until his PTY is confirmed live, then 'ready' (or 'failed' if the
@@ -337,6 +339,8 @@ interface State {
    *  task board → 'tasks'). `seq` makes repeated identical requests distinct. */
   ccTabRequest: { tab: string; seq: number } | null;
   requestCommandCenterTab: (tab: string) => void;
+  officeReportRequest: { taskId: string | null; seq: number } | null;
+  openOfficeReport: (taskId?: string) => void;
   /** The task whose detail overlay is open (rendered app-wide over the office
    *  floor — the card content grows: contracts, deps, the human Q&A trail). */
   taskDetailId: string | null;
@@ -835,7 +839,17 @@ const initialPrefersFocusMode = (() => {
 })();
 
 
-const initialAgents = loadPersistedAgents();
+/** A worker named after an Office role that came up with no avatar of its own was given the stock
+ *  default (Sumeragi wore Jim's face). Give it the role's Logica avatar. Any other character was
+ *  chosen by someone and stays. */
+const withOfficeAvatar = (agent: Agent): Agent => {
+  const role = agent.character === DEFAULT_CHARACTER ? officeRoleCharacter(agent.name) : undefined;
+  return role ? { ...agent, character: role as OfficeCharacterName } : agent;
+};
+
+const initialAgents = loadPersistedAgents().map((agent) => agent.isGod
+  ? { ...agent, name: resolveGodName(agent.name), character: LOGICA_BOSS_CHARACTER }
+  : withOfficeAvatar(agent));
 const initialArchivedAgents = loadPersistedArchived();
 const initialRestorableAgents = loadPersistedRestorable();
 const initialSelectedId = loadPersistedSelectedId(initialAgents);
@@ -881,6 +895,14 @@ export const useStore = create<State>((set, get) => ({
   feeds: {},
   addAgentOpen: false,
   ccTabRequest: null,
+  officeReportRequest: null,
+  openOfficeReport: (taskId) => {
+    const god = get().agents.find(agent => agent.isGod);
+    if (god) { get().select(god.id); if (get().fullscreenAgentId) get().refocusFullscreen(god.id); }
+    set(s => ({ taskDetailId: null,
+      officeReportRequest: { taskId: taskId ?? null, seq: (s.officeReportRequest?.seq ?? 0) + 1 },
+      ccTabRequest: { tab: 'reports', seq: (s.ccTabRequest?.seq ?? 0) + 1 } }));
+  },
   requestCommandCenterTab: (tab) =>
     set((s) => ({ ccTabRequest: { tab, seq: (s.ccTabRequest?.seq ?? 0) + 1 } })),
   fullscreenAgentId: focusOnLoad(initialPrefersFocusMode, initialSelectedId),

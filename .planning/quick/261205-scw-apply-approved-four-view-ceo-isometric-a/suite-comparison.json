@@ -1,0 +1,13 @@
+{
+  "baselineTitles": 100,
+  "currentTitles": 100,
+  "summary": [
+    "ℹ tests 975",
+    "ℹ pass 864",
+    "ℹ fail 100",
+    "ℹ skipped 11"
+  ],
+  "newFailures": [],
+  "resolvedFailures": [],
+  "sameFailureTitles": true
+}

@@ -1,0 +1,8 @@
+.office-delivery-status { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.office-delivery-signal { display: inline-flex; align-items: center; justify-content: center; gap: 2px; width: 16px; height: 15px; }
+.office-delivery-signal i { display: block; width: 3px; height: 10px; border-radius: 2px; background: var(--cth-mint); animation: office-delivery-run 1s ease-in-out infinite; }
+.office-delivery-signal i:nth-child(2) { animation-delay: .15s; }
+.office-delivery-signal i:nth-child(3) { animation-delay: .3s; }
+[data-delivery-state=paused] .office-delivery-signal { color: currentColor; font-weight: 700; }
+@keyframes office-delivery-run { 0%, 100% { transform: scaleY(.35); opacity: .5; } 50% { transform: scaleY(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .office-delivery-signal i { animation: none; } }

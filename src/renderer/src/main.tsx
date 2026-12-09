@@ -8,7 +8,7 @@ import { RecoveryNotice } from './components/RecoveryNotice';
 import { IntegrityBanner } from './components/IntegrityBanner';
 import { crashReloadAtBoot } from './components/crashReload';
 import { holdBootSplash } from './components/bootSplash';
-import brandLogo from '@brand/logo.png?url';
+import brandLogo from '@/assets/brand/logica-mark.png?url';
 import './design/global.css';
 import './i18n';
 // Stamps data-cth-season on <html> before the first paint, so the painter
@@ -23,14 +23,7 @@ favicon.type = 'image/png';
 favicon.href = brandLogo;
 document.head.appendChild(favicon);
 
-const splashMark = document.querySelector('#cth-splash .mk');
-if (splashMark) {
-  const img = document.createElement('img');
-  img.src = brandLogo;
-  img.alt = 'Munder Difflin';
-  img.style.cssText = 'height:56px;width:auto;display:block';
-  splashMark.replaceWith(img);
-}
+// The splash mark is inline SVG in index.html, so it paints before this module runs.
 
 // The loader stays over the window until the app has its first data (components/bootSplash.ts).
 // Out of #root before the first render, which would otherwise replace it at once.

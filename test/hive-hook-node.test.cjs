@@ -391,8 +391,16 @@ test('reset cleanup removes only exposed Munder rollouts', (t) => {
 });
 
 test('Gemini gets isolated lifecycle settings and an interactive protocol seed', async (t) => {
-  const home = tmpHome();
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const { home: personal, harness: home } = isolatedHomes(t);
+  const trusted = path.join(personal, '.gemini', 'trustedFolders.json');
+  fs.mkdirSync(path.dirname(trusted), { recursive: true });
+  const trustContent = JSON.stringify({ [home]: 'TRUST_FOLDER' });
+  fs.writeFileSync(trusted, trustContent);
+  const originalSettings = path.join(personal, '.gemini', 'settings.json');
+  fs.writeFileSync(originalSettings, JSON.stringify({ security: { auth: { selectedType: 'gemini-api-key' } } }));
+  const { setOfficePaths } = loadTs('src/core/paths.ts');
+  setOfficePaths({ userData: () => path.join(home, 'data'), bundled: name => path.resolve('resources', name) });
+  t.after(() => setOfficePaths(null));
   const hive = new HiveManager(() => home);
   const injection = await hive.ensureAgent({
     id: 'gemini-1',
@@ -401,10 +409,17 @@ test('Gemini gets isolated lifecycle settings and an interactive protocol seed',
     cwd: home
   });
 
-  const settingsPath = injection.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH;
-  assert.equal(typeof settingsPath, 'string');
+  const geminiHome = injection.env.GEMINI_CLI_HOME;
+  assert.equal(typeof geminiHome, 'string', 'ordinary worker config must use the Gemini user layer; system settings require administrator ownership');
+  assert.equal(injection.env.GEMINI_CLI_SYSTEM_SETTINGS_PATH, undefined);
+  const settingsPath = path.join(geminiHome, '.gemini', 'settings.json');
   assert.ok(settingsPath.startsWith(path.join(home, 'hive', 'agents', 'gemini-1')));
+  assert.equal(fs.readFileSync(trusted, 'utf8'), trustContent, 'personal trust file must stay unchanged');
+  assert.equal(fs.readFileSync(path.join(geminiHome, '.gemini', 'trustedFolders.json'), 'utf8'), trustContent, 'reuse existing workspace trust without silently trusting new folders');
   const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  assert.deepEqual(JSON.parse(fs.readFileSync(originalSettings, 'utf8')), { security: { auth: { selectedType: 'gemini-api-key' } } });
+  assert.deepEqual(settings.ide, { enabled: false, hasSeenNudge: true },
+    'office workers run independently from the editor and must not ask to install an IDE extension');
   assert.deepEqual(
     Object.keys(settings.hooks),
     ['SessionStart', 'BeforeAgent', 'BeforeTool', 'AfterTool', 'AfterAgent']
@@ -414,6 +429,43 @@ test('Gemini gets isolated lifecycle settings and an interactive protocol seed',
   assert.ok(settings.hooks.AfterAgent[0].hooks[0].command.includes('gemini-hook.cjs'));
   assert.equal(injection.args[0], '-i');
   assert.match(injection.args[1], /HIVE PROTOCOL/);
+  settings.security = { auth: { selectedType: 'oauth-personal' } };
+  fs.writeFileSync(settingsPath, JSON.stringify(settings));
+  const employeeTrust = JSON.stringify({ [home]: 'DO_NOT_TRUST' });
+  fs.writeFileSync(path.join(geminiHome, '.gemini', 'trustedFolders.json'), employeeTrust);
+  await hive.ensureAgent({ id: 'gemini-1', name: 'Gemini', provider: 'gemini', cwd: home });
+  const nextSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  assert.equal(nextSettings.security?.auth?.selectedType, 'oauth-personal', 'respawning must retain the employee login method');
+  assert.equal(fs.readFileSync(path.join(geminiHome, '.gemini', 'trustedFolders.json'), 'utf8'), employeeTrust, 'a worker-specific refusal must not be replaced by personal folder trust');
+});
+
+test('Gemini social grants never expose the shared browser output or saved profile as workspace roots', async (t) => {
+  const { harness } = isolatedHomes(t);
+  const { setOfficePaths } = loadTs('src/core/paths.ts');
+  const data = path.join(harness, 'data');
+  setOfficePaths({ userData: () => data, bundled: name => path.resolve('resources', name) });
+  t.after(() => setOfficePaths(null));
+  const hive = new HiveManager(() => harness);
+  const meta = { id: 'social-gemini', name: 'Social worker', provider: 'gemini', cwd: harness };
+  const all = Object.fromEntries(['facebook', 'instagram', 'tiktok', 'youtube'].map(provider => ['social-' + provider, { enabled: true }]));
+  const injected = await hive.ensureAgent(meta, { mcpDefaults: all });
+  const configPath = path.join(injected.env.GEMINI_CLI_HOME, '.gemini', 'settings.json');
+  const settings = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  assert.equal(settings.context?.includeDirectories, undefined);
+  assert.equal(settings.mcpServers['munder-social-facebook'], undefined);
+  assert.ok(settings.mcpServers['munder-social-tiktok']);
+  assert.equal(settings.security?.folderTrust, undefined);
+  assert.equal(settings.tools?.allowed, undefined, 'must not allow arbitrary shell commands');
+  await hive.ensureAgent(meta, { mcpDefaults: { 'social-tiktok': { enabled: true } } });
+  const partial = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  assert.equal(partial.context?.includeDirectories, undefined);
+  assert.ok(partial.mcpServers['munder-social-tiktok']);
+  assert.equal(partial.mcpServers['munder-social-facebook'], undefined);
+  assert.equal(partial.mcpServers['munder-social-instagram'], undefined);
+  await hive.ensureAgent(meta, { mcpDefaults: { 'social-tiktok': { enabled: false } } });
+  const revoked = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  assert.equal(revoked.context?.includeDirectories, undefined);
+  assert.equal(revoked.mcpServers['munder-social-tiktok'], undefined);
 });
 
 test('a hook fires with NO node on PATH, and its payload reaches HIVE_SOCK', { skip: !POSIX }, async (t) => {

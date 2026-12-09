@@ -10,6 +10,7 @@ import { AgentControlStrip } from './AgentControlStrip';
 import { CommandCenterPanel } from './CommandCenterPanel';
 import { EditAgentModal } from './EditAgentModal';
 import { Icon } from './Icon';
+import { SocialStatusIcons } from './SocialStatusIcons';
 import { SpritePortrait } from './SpritePortrait';
 import { PORTRAIT_W } from '@/scene/office/portraitArt';
 import { RealtimeMichaelToggle } from './RealtimeMichaelToggle';
@@ -24,6 +25,15 @@ import { ENGINE_NAME } from '@shared/engine';
 import { actionWords } from '@shared/floorActionWord';
 import { modelWord } from '@/store/config';
 import { Ago } from './agentRow/Ago';
+import { agentStatusView } from './agentRow/officeActivityView';
+import { employeeCardView } from './agentRow/employeeCardView';
+import { EmployeeDepartment } from './agentRow/EmployeeDepartment';
+import { SalesUnreadBadge } from './sales/SalesUnreadBadge';
+import { SalesConversations } from './sales/SalesConversations';
+import { AgentCrashNotice } from './AgentCrashNotice';
+import { salesRoleFor } from '@shared/salesInbox';
+import { useOfficeActivity } from '@/store/officeActivity';
+import { useWorkerPresence } from '@/store/workerPresence';
 import { ContextGauge, contextPercent, percentColor, segmentsOf } from './agentRow/ContextGauge';
 import { useAgentMenu } from './agentRow/AgentContextMenu';
 import { usePtyParser } from '@/hooks/usePtyParser';
@@ -182,6 +192,8 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
   const appThemeNow = useAppTheme();
 
   const agent = useAgent(fullscreenAgentId ?? '');
+  const salesRole=agent?salesRoleFor({...agent,role:agent.description}):null;
+  const sidebarTab=useStore(s=>s.sidebarTab);
   const parser = usePtyParser(agent?.id ?? '__none__');
 
   const repoVersion = useResolvedRepoNames(agents);
@@ -232,7 +244,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
   }), [reorderAgents]);
   // Open, Message, Rename, Add or Edit note from the right click menu (0.5.3,
   // F25). Rename and note are requests the row answers: a counter per id.
-  const openAgent = useCallback((id: string) => { select(id); setFullscreen(id); }, [select, setFullscreen]);
+  const openAgent = useCallback((id: string) => { const member=useStore.getState().agents.find(a=>a.id===id);if(member&&salesRoleFor({...member,role:member.description}))useStore.getState().setSidebarTab('conversations');select(id); setFullscreen(id); }, [select, setFullscreen]);
   const [renameReq, setRenameReq] = useState<{ id: string; n: number }>({ id: '', n: 0 });
   const [noteReq, setNoteReq] = useState<{ id: string; n: number }>({ id: '', n: 0 });
   const menu = useAgentMenu({
@@ -317,13 +329,13 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
   // which is the same "fix the store, then overwrite it from a call site" trap
   // that broke closing an agent in focus mode.
   useEffect(() => {
-    if (agent && agent.ptyId) return;
+    if (agent && (agent.isGod || agent.ptyId || salesRole)) return;
     const s = useStore.getState();
     const next = s.agents.find((a) => a.id !== agent?.id && a.ptyId);
     s.refocusFullscreen(next?.id ?? null);
-  }, [agent]);
+  }, [agent,salesRole]);
 
-  if (!agent || !agent.ptyId) return null;
+  if (!agent || (!agent.isGod && !agent.ptyId && !salesRole)) return null;
 
   // No kill button here on purpose. Killing an agent is a destructive action
   // that belongs with the rest of its lifecycle controls in the docked panel;
@@ -360,6 +372,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
         {/* Same top-right controls as the main title bar — fullscreen covers
             it, so theme / exit-fullscreen / IDE must live here too. */}
         <div className="cth-titlebar-nodrag" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12 }}>
+          <SocialStatusIcons />
           <button
             onClick={toggleRoster}
             title={rosterCollapsed ? t('fullscreenTerminal.showAgentList') : t('fullscreenTerminal.hideAgentList')}
@@ -370,7 +383,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
               width: 28, height: 28, padding: 0,
               // Pressed-in when collapsed, so the rail's absence reads as a state
               // this button is holding rather than something that broke.
-              background: rosterCollapsed ? 'var(--cth-lemon)' : 'var(--cth-paper-100)',
+              background: rosterCollapsed ? 'var(--cth-accent)' : 'var(--cth-paper-100)',
               boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
               border: 'none', borderRadius: 'var(--cth-radius-md, 2px)', cursor: 'pointer',
               color: rosterCollapsed ? 'var(--cth-ink-900)' : 'var(--cth-ink-900)'
@@ -603,9 +616,12 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
             <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               <CommandCenterPanel agent={agent} fullscreen />
             </div>
-          ) : (
+          ) : salesRole&&(!agent.ptyId||sidebarTab==='conversations') ? (
+            <><Header agent={agent} onEdit={()=>setEditAgentOpen(true)}/><div style={{display:'flex',gap:8}}><PixelButton onClick={()=>useStore.getState().setSidebarTab('conversations')}>Client conversations</PixelButton><PixelButton disabled={!agent.ptyId} onClick={()=>useStore.getState().setSidebarTab('terminal')}>AI terminal</PixelButton></div><SalesConversations key={salesRole} role={salesRole}/>{editAgentOpen&&<EditAgentModal agent={agent} onClose={()=>setEditAgentOpen(false)}/>}</>
+          ) : agent.ptyId ? (
             <>
               <Header agent={agent} onEdit={() => setEditAgentOpen(true)} />
+              {salesRole&&<PixelButton onClick={()=>useStore.getState().setSidebarTab('conversations')}>Client conversations</PixelButton>}
               {editAgentOpen && (
                 <EditAgentModal agent={agent} onClose={() => setEditAgentOpen(false)} />
               )}
@@ -614,7 +630,7 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
                   sidebar, so going fullscreen took the operator controls away. */}
               <AgentControlStrip key={agent.id} agentId={agent.id} />
 
-              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              {agent.exit?.verdict==='crashed'?<AgentCrashNotice key={agent.id} agent={agent}/>:<div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
                   <PtyTerminalView
                     key={terminalInstanceKey(agent.ptyId, agent.terminalGeneration)}
@@ -633,9 +649,9 @@ export function FullscreenTerminal({ config }: FullscreenTerminalProps) {
                   />
                 </div>
                 <MessageQueueComposer agent={agent} />
-              </div>
+              </div>}
             </>
-          )}
+          ) : null}
         </div>
       </div>
     </div>
@@ -685,6 +701,8 @@ export const SidebarRow = memo(function SidebarRow({
   const { t } = useTranslation();
   const rtl = useRtl();
   const agent = useAgent(id);
+  const roomActivity = useOfficeActivity(s => s.byId[id]);
+  const presence = useWorkerPresence(id);
   const setAgentNote = useStore(s => s.setAgentNote);
   const renameAgent = useStore(s => s.renameAgent);
   const openTaskDetail = useStore(s => s.openTaskDetail);
@@ -735,6 +753,9 @@ export const SidebarRow = memo(function SidebarRow({
   }, [renameRequest, name]);
 
   if (!agent) return null;
+  const displayStatus = agentStatusView(agent, roomActivity, typing, presence);
+  const identity = employeeCardView({ ...agent, role: agent.description }, displayStatus);
+  const work = identity.work;
   const bullets = (agent.note ?? '').split('\n').map(x => x.trim()).filter(Boolean);
   const pct = contextPercent(agent.contextTokens, agent.contextLimit);
   const segments = pct !== null ? segmentsOf(pct) : Math.min(8, Math.max(0, agent.progress ?? 0));
@@ -742,9 +763,8 @@ export const SidebarRow = memo(function SidebarRow({
   const ticket = ticketOf(tasks, agent.id);
   const crashed = agent.exit?.verdict === 'crashed';
   const metaSize = Math.max(9, scale.name - 3);
-  // What the agent says it is doing, else its status word: a waiting agent
-  // with nothing to say is waiting, not idle (Pam's review of #36).
-  const liveText = agent.action ? actionWords(agent.action, t) : t(labelKeyByStatus[agent.status]);
+  // Roster identity and actual work remain separate from floor recreation.
+  const liveText = work ? work.detail ?? (agent.action ? actionWords(agent.action, t) : t(labelKeyByStatus[work.status])) : '';
   /** The add control for a row with no note: only while the row is hovered
    *  (global.css), so a control with nothing to edit never floats as a stray
    *  mark. The orchestrator has no note control, as before. */
@@ -776,6 +796,7 @@ export const SidebarRow = memo(function SidebarRow({
         ref={buttonRef}
         draggable
         data-roster-row={agent.id}
+        data-assigned-work={presence?.assigned ? '' : undefined}
         onDragStart={(e) => { drag.start(agent.id); e.dataTransfer.effectAllowed = 'move'; }}
         onDragOver={(e) => {
           if (!dragActive || dragging) return;
@@ -795,7 +816,9 @@ export const SidebarRow = memo(function SidebarRow({
           padding: '6px 8px',
           background: active ? 'var(--cth-cream-100)' : 'transparent',
           border: 'none',
-          boxShadow: active
+          boxShadow: presence?.assigned
+            ? 'inset 3px 0 0 var(--cth-mint), inset 0 0 0 1px var(--cth-mint)'
+            : active
             ? 'inset 3px 0 0 var(--cth-ink-900), inset 0 0 0 1px var(--cth-ink-100)'
             // Insertion cue on the hovered drop target.
             : over ? 'inset 0 2px 0 var(--cth-ink-900)' : 'none',
@@ -821,7 +844,7 @@ export const SidebarRow = memo(function SidebarRow({
           <SpritePortrait character={agent.character} scale={scale.portraitScale} />
         </div>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {/* Line 1: name, BOSS, 1:1, the status chip */}
+          {/* Name, department and persistent identity. */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             {renaming ? (
               <input
@@ -854,7 +877,7 @@ export const SidebarRow = memo(function SidebarRow({
             {agent.isGod && (
               <span data-boss style={{
                 fontFamily: 'var(--cth-font-display)', fontSize: 7, lineHeight: '11px',
-                background: 'var(--cth-lemon)', color: 'var(--cth-ink-900)', padding: '1px 4px 0', flexShrink: 0
+                background: 'var(--cth-accent)', color: 'var(--cth-ink-900)', padding: '1px 4px 0', flexShrink: 0
               }}>{t('agentCard.boss')}</span>
             )}
             {agent.onHold && (
@@ -863,10 +886,12 @@ export const SidebarRow = memo(function SidebarRow({
                 background: 'var(--cth-cream-100)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)', color: 'var(--cth-ink-500)'
               }}>1:1</span>
             )}
-            {/* Your unsent text outranks the agent's own state here: an idle
-                agent with a draft on its prompt is not idle-and-free, it is
-                idle-and-held, and nothing else on screen said so. */}
-            <PixelBadge status={typing ? 'typing' : agent.status} />
+            <SalesUnreadBadge member={{...agent,role:agent.description}} agentId={agent.id} passive/>
+            {!agent.isGod && <EmployeeDepartment department={identity.department} />}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span data-employee-position title={identity.position} style={{ flex: 1, minWidth: 0, fontSize: metaSize + 1, lineHeight: 1.35, color: 'var(--cth-ink-700)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{identity.position}</span>
+            {agent.isGod && <EmployeeDepartment department={identity.department} />}
           </div>
           {/* Line 2: engine, model, percent */}
           <div data-engine-line style={{
@@ -902,8 +927,9 @@ export const SidebarRow = memo(function SidebarRow({
           {/* Line 5: the live action and its age; a dead agent gets the strip instead */}
           {!agent.exit && (
             <div data-live-line={agent.id} title={agent.action ? liveText : undefined} style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, fontSize: metaSize + 1, lineHeight: 1.35, color: 'var(--cth-ink-500)' }}>
+              {work && !work.detail && <PixelBadge status={work.status} label={work.label} style={{ padding: '0 4px', gap: 4, fontSize: 10, lineHeight: '14px' }} />}
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{liveText}</span>
-              <Ago ts={agent.recentTextTs} />
+              {work && <Ago ts={displayStatus.changedAt ?? agent.recentTextTs} />}
               {noteAdd}
             </div>
           )}
@@ -977,7 +1003,7 @@ export const SidebarRow = memo(function SidebarRow({
             zIndex: 450,
             padding: 8,
             background: 'var(--cth-paper-100)',
-            boxShadow: 'inset 0 0 0 1.5px var(--cth-ink-500), 4px 4px 0 rgba(26,19,32,0.25)',
+            boxShadow: 'inset 0 0 0 1px var(--cth-ink-300), var(--cth-shadow-lg)',
             boxSizing: 'border-box'
           }}
         >
@@ -1033,8 +1059,11 @@ export const SidebarRow = memo(function SidebarRow({
 
 function Header({ agent, onEdit }: { agent: Agent; onEdit: () => void }) {
   const { t } = useTranslation();
+  const roomActivity = useOfficeActivity(s => s.byId[agent.id]);
+  const presence = useWorkerPresence(agent.id);
   // While the agent is being moved between offices its Kill is left out: it would be refused.
   const typing = useHasTerminalDraft(agent.ptyId);
+  const displayStatus = agentStatusView(agent, roomActivity, typing, presence);
   const archiveAgent = useStore((st) => st.archiveAgent);
   const [openState, setOpenState] = useState<'idle' | 'opening' | 'ok' | 'error'>('idle');
 
@@ -1066,11 +1095,11 @@ function Header({ agent, onEdit }: { agent: Agent; onEdit: () => void }) {
   };
 
   return (
-    <div style={{
+    <div data-assigned-work={presence?.assigned ? '' : undefined} style={{
       display: 'flex', alignItems: 'center', gap: 12,
       padding: '6px 10px',
       background: 'var(--cth-cream-50)',
-      boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)'
+      boxShadow: presence?.assigned ? 'inset 0 0 0 2px var(--cth-mint)' : 'inset 0 0 0 1px var(--cth-ink-100)'
     }}>
       <span style={{
         fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '16px',
@@ -1142,7 +1171,8 @@ function Header({ agent, onEdit }: { agent: Agent; onEdit: () => void }) {
             wrapper only centres the 20px box inside 24px, it does not make the
             visible border match. */}
         <PixelBadge
-          status={typing ? 'typing' : agent.status}
+          status={displayStatus.status}
+          label={displayStatus.label}
           style={{ height: 24, padding: '0 8px', lineHeight: '24px' }}
         />
         {!agent.isGod && (

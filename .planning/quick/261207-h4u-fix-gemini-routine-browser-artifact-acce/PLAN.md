@@ -1,0 +1,10 @@
+# Gemini routine browser access and safe account rechecks
+
+Primary workflow: GSD quick, inline per owner preference. No commit, push or deployment.
+
+Observed: Lichty already runs with approval-mode=yolo. Gemini 0.72.0 separately flags a shell path read from MCP because the app-owned browser-output directory lies outside his workspace. Official context.includeDirectories supports explicit additional workspace directories. The browser-check flow also navigated away from a prepared Facebook post because the settings overlay hid management controls; later browser calls failed while the draft's leave-page dialog was not reserved.
+
+1. Route routine page/screenshot inspection through the existing scoped MCP tools, eliminating the external browser-output Shell check. Retain isolated Gemini context, personal trust/auth and existing automatic approval mode. Regression: a social grant must never add the shared output or saved profile to native workspace roots. The initially considered includeDirectories approach was rejected after independent review found cross-platform artifact exposure.
+2. Regress account checks on open HTML dialogs: read without dashboard navigation, return unknown when evidence is insufficient, and preserve any trusted MCP modal binding. Give social workers actionable read-only guidance instead of shell troubleshooting loops.
+3. Run focused tests, typecheck/build, compare project suite against the pre-change baseline and obtain scoped independent completion review. Activate only after the current worker has stopped; preserve approved task/media and saved login. Recheck YouTube through the actual runtime. Any Facebook retry requires a fresh duplicate check and the existing exact owner approval; never infer a receipt.
+4. Follow-up found during real delivery: recognize the current Claude Remote Control status menu's Esc-to-close footer using its complete status identity. Respect manual ownership and genuine permission prompts, close the ordinary status menu once, then use the existing composer/proof gates. Verify through queue tests and a separate review addendum; activate after the current publishing turn finishes.

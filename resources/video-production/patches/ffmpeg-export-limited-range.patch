@@ -1,0 +1,27 @@
+--- a/scripts/export.py
++++ b/scripts/export.py
+@@ -49,7 +49,7 @@
+ from typing import Dict, List, Optional
+ 
+ from _common.runner import carried_stream_maps, child_exit_code, fail_if_classified, kept_clause, mark_delivered
+-from _common.color import bt709_matrix_filter, hdr_rgb_matrix_args, hdr_rgb_matrix_filter
++from _common.color import bt709_matrix_filter, hdr_rgb_matrix_args, hdr_rgb_matrix_filter, limited_range_filter
+ from _common import STATE, run_analysis, add_common, apply_common, refuse_unread, bt709_label_filter, bt709_matrix_args, bt709_tag_args, child_args, emit, cfr_args, cfr_filter, default_output, die, encoder_args, ffmpeg_base, info, probe, require_tool, run, run_tool, validate_color, pad_filters, add_pad_fill_args, fmt_secs
+ from _common.decision import chain_with_rate, enlarge_args, hdr_tag_args, warn_mostly_cropped, hw_preset_video, restate_last_swap
+ from _common.emit import note, record_fallback, record_skip, refuse, stream_inventory_step, warn
+@@ -828,8 +828,15 @@
+         return _png_sequence(args, p, meta, output, cmd, vf, source_alpha, notes)
+     if p.get("alpha") and args.alpha_mode == "premultiplied":
+         vf.append("premultiply=inplace=1")
++    # Logica compatibility fix: social presets require limited-range 8-bit
++    # YUV. -pix_fmt alone preserves full-range frame metadata on FFmpeg 9.
++    delivery_range = limited_range_filter(meta) if args.preset in PLATFORM_OF else None
++    if delivery_range:
++        vf.append(delivery_range)
+     if vf:
+         cmd += ["-vf", ",".join(vf)]
++    if delivery_range:
++        cmd += ["-color_range", "tv"]
+     video = list(p["video"])
+     if p.get("codec"):
+         # encoder_args() is the one place that turns a codec name into encoder options: it keeps

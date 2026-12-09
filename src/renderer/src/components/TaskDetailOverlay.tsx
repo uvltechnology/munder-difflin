@@ -17,6 +17,7 @@ export function TaskDetailOverlay() {
   const agents = useStore((s) => s.agents);
   const restorable = useStore((s) => s.restorableAgents);
   const [tasks, setTasks] = useState<HiveTask[]>([]);
+  const [reportIds, setReportIds] = useState<string[]>([]);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refresh = useCallback(async () => {
@@ -24,6 +25,7 @@ export function TaskDetailOverlay() {
     // dependsOn/priority/etc.) — a raw card without dependsOn crashed the
     // detail once. Never feed TaskDetail unparsed ledger entries.
     try { setTasks(parseTasks(await window.cth.hiveTasks())); } catch { /* keep last good */ }
+    try { setReportIds((await window.cth.officeWorkflow()).tasks.filter(task => task.report).map(task => task.id)); } catch { setReportIds([]); }
   }, []);
 
   useEffect(() => {
@@ -75,6 +77,7 @@ export function TaskDetailOverlay() {
       onMove={(s) => void move(s)}
       onAssign={assign}
       onClose={closeTaskDetail}
+      onViewReport={reportIds.includes(task.id) ? () => useStore.getState().openOfficeReport(task.id) : undefined}
     />
   );
 }

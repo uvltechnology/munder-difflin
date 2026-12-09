@@ -123,11 +123,22 @@ export interface MissionScheduler {
   clear(): void;
   /** sync() only when the saved missions differ from the armed ones. True when it re-armed. */
   syncIfChanged(): boolean;
+  /** Durable social approvals use this same one-shot timer lifecycle. */
+  armOneShot(id: string, when: number, run: () => void): void;
+  cancelOneShot(id: string): void;
 }
 
 export function createMissionScheduler(deps: MissionSchedulerDeps): MissionScheduler {
   const clock = deps.clock ?? REAL_CLOCK;
   const timers = new Map<string, MissionTimer>();
+  const oneShots = new Map<string, {when:number;run:()=>void}>();
+  const cancelOneShot = (id: string): void => { const entry=timers.get(id); if (entry?.timeout) clock.clearTimeout(entry.timeout); timers.delete(id); oneShots.delete(id); };
+  const armOneShot = (id: string, when: number, run: () => void): void => {
+    cancelOneShot(id); oneShots.set(id,{when,run});
+    const delay=Math.min(2147483647,Math.max(0,when-clock.now()));
+    const timeout=clock.setTimeout(()=>{if(clock.now()<when){armOneShot(id,when,run);return;}cancelOneShot(id);run();},delay);
+    timers.set(id,{timeout});
+  };
   /** The key of what is armed right now; null when nothing is. */
   let armedKey: string | null = null;
 
@@ -189,6 +200,7 @@ export function createMissionScheduler(deps: MissionSchedulerDeps): MissionSched
       }, remaining);
       timers.set(m.id, entry);
     }
+    for (const [id,shot] of [...oneShots]) armOneShot(id,shot.when,shot.run);
   };
 
   const syncIfChanged = (): boolean => {
@@ -197,7 +209,7 @@ export function createMissionScheduler(deps: MissionSchedulerDeps): MissionSched
     return true;
   };
 
-  return { timers, sync, clear, syncIfChanged };
+  return { timers, sync, clear, syncIfChanged, armOneShot, cancelOneShot };
 }
 
 /** How often the file's stamp is checked for edits made outside the app. A

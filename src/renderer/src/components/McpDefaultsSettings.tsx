@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HarnessConfig } from '@/store/config';
 import { MCP_CATALOG, type McpTier } from '@shared/mcpCatalog';
+import { BrowserSessionCard } from './BrowserSessionCard';
+import { socialProviderForMcp } from '@shared/browserSession';
 
 export interface McpDefaultsSettingsProps {
   config: HarnessConfig;
@@ -48,10 +50,11 @@ export function McpDefaultsSettings({ config }: McpDefaultsSettingsProps) {
     }
   };
 
-  const byTier = (tier: McpTier) => MCP_CATALOG.filter((e) => e.tier === tier);
+  const byTier = (tier: McpTier) => MCP_CATALOG.filter((e) => e.tier === tier && !socialProviderForMcp(e.id));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <BrowserSessionCard />
       <div>
         <div style={{ ...labelStyle, marginBottom: 6 }}>{t('mcpDefaults.title', 'Default MCP servers')}</div>
         <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>

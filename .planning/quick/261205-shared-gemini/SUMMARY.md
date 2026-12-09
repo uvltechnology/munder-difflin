@@ -1,0 +1,15 @@
+# Shared Gemini setup: CLI ready, saved key confirmed
+
+User approved using their Gemini API key for shared office access. Owner subsequently saved the key. A later owner-authorized, bounded CEO sample test now confirms a successful Gemini API response: HTTP 200, model gemini-2.5-flash-lite, 46 prompt + 267 output = 313 total Gemini tokens. It returned three Sunday post ideas. Evidence: D:/Logica Virtual Office/workflow-checks/gemini-sample-20261205-1.json. CEO's completed report was observed in Chat. Provider migration/whole-fleet CLI validation are separate and were not performed by this check.
+
+Installed official `@google/gemini-cli@0.72.0` globally through npm. `gemini --version` reports 0.72.0; PowerShell resolves `C:/Users/John Ronald/AppData/Roaming/npm/gemini.ps1` (the package also supplies the normal Windows CLI shim). npm registry engines requirement is Node >=20; the host runs Node 24. [Installation output](install.log). npm emitted a dependency deprecation warning but installation exited zero.
+
+The app already has the required shared key mechanism: Settings -> Integrations -> AI providers -> Google Gemini, with a masked field and the screen's Save button. `providerKeySet` stores `apikey:google` in the existing encrypted, write-only secret store. Main maps it to `GEMINI_API_KEY`; the existing spawn path injects it (plus the OpenCode Google alias where needed), and running agents may access newly saved keys through the existing authenticated secret broker. No duplicate credential system or source change was added.
+
+No Gemini key was found in process/user/machine environment variables, the current profile had no saved integration-secrets store file, and no global user .gemini directory existed during discovery. Credential values were never printed, copied into chat or written into these artifacts. The owner's existing Claude Pro sessions, roles, task/report records and provider settings remain intact until Gemini is validated.
+
+Owner key entry and the minimal API response check are complete. CEO used the existing md-secret run helper, which placed the key only in its child process environment; hive log records god / GEMINI_API_KEY / ok without a value. No credential was printed or placed in the sanitized result. The one-generation Sunday sample completed; no posting, customer contact, staff restart or engine/settings change was performed by the check. See ../261205-gemini-menu-visibility/SUMMARY.md for the distinct presence-only menu.
+
+Native settings General was opened and the existing D: home verified. Attempts to navigate further coincided with the owner actively using another foreground app; no claim is made that the Google Gemini field was left open. The route above is verified from the existing settings source.
+
+Reference documentation checked: [Gemini CLI authentication](https://geminicli.com/docs/get-started/authentication/), [Google project-level rate limits](https://aistudio.google.com/docs/rate-limits). Sharing a key does not create independent quota per worker.

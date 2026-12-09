@@ -69,7 +69,7 @@ export function HivePicker({ config, onOpenCurrent }: HivePickerProps) {
       position: 'fixed', inset: 0,
       background: 'var(--cth-cream-200)',
       backgroundImage:
-        `repeating-linear-gradient(45deg, rgba(232, 217, 160, 0.4) 0 1px, transparent 1px 8px)`,
+        `radial-gradient(900px 520px at 85% -10%, rgba(139, 100, 179, 0.20), transparent 62%), radial-gradient(800px 480px at -8% 112%, rgba(63, 156, 152, 0.14), transparent 60%)`,
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       zIndex: 200,
       padding: 32

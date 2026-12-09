@@ -24,7 +24,7 @@ const editorTheme = EditorView.theme({
   '.cm-scroller': { fontFamily: 'inherit', lineHeight: '17px' },
   '.cm-gutters': { display: 'none' },
   '.cm-activeLine': { background: 'transparent' },
-  '.cm-selectionBackground, ::selection': { background: 'var(--cth-lemon-light) !important' }
+  '.cm-selectionBackground, ::selection': { background: 'var(--cth-accent-soft) !important' }
 });
 
 const editorSyntax = HighlightStyle.define([

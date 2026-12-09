@@ -11,6 +11,16 @@ allowed-tools:
   - Bash
 ---
 
+## Server Meta API publishing (Facebook / Instagram)
+
+All employees: run `md-marketing status` for the server Meta connection before making connection claims. `md-social --json` includes `metaApi` alongside browser evidence. Tokens are private server credentials; empty legacy integrations, local key lists and retired publishing/accounts.json do not prove API absence.
+
+Only the registered Lichty worker may run `md-marketing draft PACKAGE.json` or `md-marketing execute JOB_ID REVISION`. Draft packages contain `{id:null,revision:null,package:{taskId,caption,scheduledAt:null,aiGenerated:false,destinations:[{provider:"facebook",accountId:"<detected Graph Page ID>",format:"feed"}],media:[{path:"D:/Logica Virtual Office/content-drafts/approved.jpg",sha256:"<exact file SHA256>"}]}}`. Choose `reel` for one MP4. Files must be regular JPEG/MP4 within office content-drafts or video-production, bounded and hash-verified. Use a JSON serializer.
+
+The owner approves the exact saved package in Lichty > Marketing or protected server Marketing. The employee tool cannot approve, cancel, reveal tokens, choose arbitrary endpoints or expand device scopes. A changed revision/account/media/caption/time needs renewed approval. Use `get JOB_ID` / `list` for actual states and receipts. `reconcile JOB_ID REVISION` performs reads only and never retries an uncertain publish. Server schedules survive desktop closure. Existing Sales pairing remains read-only; missing Marketing pairing is a device permission issue, not a disconnected Meta account.
+
+Facebook/Instagram MUST use server Meta API. The following older browser guidance applies to separately authorized TikTok/YouTube browser routes only; never use it to silently replace the FB/IG server route.
+
 # Capability catalog
 
 You are an agent or a temp in this office. An agent has a lasting session; a temp
@@ -34,6 +44,8 @@ At boot you also have `identity.md` (who you are) and `HIVE_ROOT/PROTOCOL.md`
 (the full coordination protocol). To message god or another agent, write ONE
 message JSON into `$AGENT_DIR/outbox/` (schema in PROTOCOL.md). When finished,
 send god an `"act":"done"` outbox message with a substantive result summary.
+
+For video editing, creative briefs, QA, SEO or social draft packages, read the `video-production` skill in this same skills folder and `HIVE_ROOT/VIDEO-PRODUCTION.md`. It names the local tools, role handoffs and exact-revision owner review. Account links are not authenticated publishing connections.
 
 ## 2. Temporal skills — concrete date ranges, relative to now
 
@@ -68,6 +80,20 @@ Convention: `this*` windows are **period-start → today** (to-date); `last*`
 named periods are the **full prior complete period**.
 
 ## 3. Integrations — via the loopback broker
+
+### Social MCP discovery: every employee must know this
+
+Social MCP now uses a Logica-owned persistent browser, separate from the owner's personal Chrome. Saved personal Chrome logins are not copied. The owner signs in via Settings → MCP servers → Open Logica browser / Open platform, then chooses Use in background. While visible sign-in or a mode change is active, employee actions pause. In background mode the app-owned headless browser can work while the owner uses other tabs. Verify the actual selected account; a connected empty profile is not a signed-in account. Do not ask for an extension connection key or operate personal Chrome.
+
+Run `md-social --json` for the office's current social directory. It is read only, uses your current broker capability, costs no AI call itself, and reports Facebook, Instagram, TikTok and YouTube MCP servers, transport/account evidence and actual granted worker IDs. It neither opens Chrome nor posts. `md-social --destination all` selects all four; `--destination fb` selects only Facebook; `--destination "fb,ig"` selects only that list. Unknown/omitted destinations need an owner answer. A selection is not posting approval.
+
+Equivalent: authenticated `GET $MD_BROKER_URL/social/status`. The existing `/integrations` response now includes `socialMcp` separately from the API/webhook `integrations` array. **An empty API list does not mean social MCP is absent.** Your own missing posting tools do not mean Lichty has no access. Do not send the owner to legacy OAuth/API setup or tell them to upload manually before checking the actual social path.
+
+Lichty owns social account verification and approved posting, through Sumeragi and the actual granted worker ID. All staff may discover; only granted workers may operate each separate MCP. Send draft paths/revision, full copy, selected platforms/accounts, owner approval evidence and timing in the assignment. Then end the turn; normal inbox delivery wakes the worker. A grant or running process alone does not prove its CLI loaded those tools. Lichty must use `browser_session_status` and `social_account_check` from the selected platform's server in his own configured Gemini session. Stale/unknown is a request to check again, not proof of logout. Respect withdrawn grants and explicit disconnects. Login/OTP/CAPTCHA may require the owner.
+
+Read `HIVE_ROOT/LOGICA-WORKFLOW.md`, section Social MCP, for exact rules: ask where when unspecified; all/lahat means all four including blocked ones; specific platforms restrict the selection. Show a reviewable draft and exact accounts, retain owner approval, check media compatibility and use Asia/Manila timing. Do not claim a post without actual visible platform evidence or retry an uncertain submission.
+
+`lastVerification` is a timestamped successful observation, separate from the current `account` state. An earlier account can become stale while the other platforms are being checked. Accept the dated tool/report evidence for a completed read-only check; do not create a loop demanding all four caches remain fresh at once. Finish that verification, then recheck the selected account immediately before a later approved posting action. Historical success never overrides a current login/error/account mismatch and never grants posting approval.
 
 External services are reached through the hive's **loopback broker**: a local,
 authenticated endpoint the harness runs on `127.0.0.1`. You call the broker; it
@@ -106,7 +132,7 @@ things on and off), so ask the broker when it matters:
 
     curl -s -H "Authorization: Bearer $MD_BROKER_TOKEN" "$MD_BROKER_URL/integrations"
 
-It answers `{"integrations":[...]}`: one entry for each integration you may
+It answers `{"integrations":[...],"socialMcp":{...}}`: the integrations array has one entry for each API/webhook integration you may
 reach now, only those switched on. Each has `id`, `name`, `kind` (`api` or
 `webhook`) and `allows` (one sentence: what you may do with it). An API also
 has `call` (the address to use) and `base` (the service address your path goes

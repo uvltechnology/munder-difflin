@@ -6,7 +6,6 @@ import { PixelButton } from './PixelButton';
 import { SpritePortrait } from './SpritePortrait';
 import { PtyTerminalView } from './PtyTerminalView';
 import { MessageQueueComposer } from './MessageQueueComposer';
-import { TasksKanban } from './TasksKanban';
 import { AskMeTab } from './AskMeTab';
 import { TriggersTab } from './triggers/TriggersTab';
 import { TriggerHistoryTab } from './triggers/TriggerHistoryTab';
@@ -16,6 +15,16 @@ import { acquireTerminal, disposeTerminal, resetTerminal } from './terminalPool'
 import { terminalInstanceKey } from './terminalRecovery';
 import { Icon } from './Icon';
 import { MemoryGraphPanel } from './MemoryGraphPanel';
+import { TaskBagsPanel } from './reports/TaskBagsPanel';
+import { SavedWorkMemory } from './reports/SavedWorkMemory';
+import { useOfficeReportLibrary } from './reports/useOfficeReportLibrary';
+import { MemoryReceiptWatcher } from './reports/MemoryReceiptWatcher';
+import { useReportFlow } from './reports/reportFlowStore';
+import { documentEntryKey, taskEntryKey, reportVisibility } from './reports/reportFlow';
+import { unreadReportCount } from './reports/reportUnread';
+import { DeliveryStatus } from './DeliveryStatus';
+import { NewTaskChat } from './NewTaskChat';
+import { chatScope } from './newTaskChatModel';
 import { useFleetTelemetry } from '@/hooks/useTelemetry';
 import { COMMAND_GROUPS } from '@shared/claudeCommands';
 import { roleForHiveSpawn } from '@shared/agentRole';
@@ -30,6 +39,12 @@ import { useRtl } from '@/i18n/useDirection';
 import { CommandField } from './CommandField';
 import { planAgentRestart } from '@shared/agentRestart';
 import { applyFloorDelivery } from './floorDelivery';
+import { openIntegrations } from './integrations/integrationsNav';
+import { secretItem } from './integrations/integrationsModel';
+import { useOfficeActivity } from '@/store/officeActivity';
+import { officeActivityView } from './agentRow/officeActivityView';
+import { useQuestionOpen } from '@/store/openQuestions';
+import { PendingQuestionNotice } from './PendingQuestionNotice';
 
 /** Michael's control surface. Shown instead of the plain terminal/files panel
  *  when the god agent is selected: terminal + queue, the floor roster (with
@@ -39,7 +54,7 @@ import { applyFloorDelivery } from './floorDelivery';
 // Both the AskMe (#human) tab and the Triggers tab live here. Triggers replaced
 // the old Schedules tab: schedules are now one of four trigger types, and the
 // whole surface lives in ./triggers (see src/shared/triggers.ts for the contract).
-type CCTab = 'chat' | 'terminal' | 'floor' | 'tasks' | 'human' | 'triggers' | 'trigger-history'
+type CCTab = 'chat' | 'reports' | 'workflow' | 'terminal' | 'floor' | 'engine' | 'tasks' | 'human' | 'triggers' | 'trigger-history'
   | 'memory' | 'graph' | 'activity' | 'skills' | 'workers';
 
 /** A GitHub issue as returned by `window.cth.githubIssues` (labels/assignees flattened). */
@@ -55,10 +70,10 @@ interface GHIssue {
 /** Canonical tab order. Not every entry is always shown — see `visibleTabs`. */
 const TABS: { key: CCTab; labelKey: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { key: 'chat', labelKey: '', icon: 'sparkle' },
+  { key: 'reports', labelKey: '', icon: 'ledger' },
   { key: 'terminal', labelKey: 'commandCenter.tabs.terminal', icon: 'terminal' },
   { key: 'floor', labelKey: 'commandCenter.tabs.floor', icon: 'mcp' },
-  { key: 'tasks', labelKey: 'commandCenter.tabs.tasks', icon: 'check' },
-  { key: 'human', labelKey: 'commandCenter.tabs.human', icon: 'bell' },
+  { key: 'engine', labelKey: '', icon: 'gear' },
   { key: 'triggers', labelKey: 'commandCenter.tabs.triggers', icon: 'clock' },
   { key: 'trigger-history', labelKey: 'commandCenter.tabs.history', icon: 'ledger' },
   { key: 'memory', labelKey: 'commandCenter.tabs.memory', icon: 'sparkle' },
@@ -74,7 +89,15 @@ const TABS: { key: CCTab; labelKey: string; icon: Parameters<typeof Icon>[0]['na
  *  cols/rows and corrupt the display. */
 export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent; fullscreen?: boolean }) {
   const { t } = useTranslation();
+  const roomActivity = useOfficeActivity(s => s.byId[agent.id]);
+  const activity = officeActivityView(agent, roomActivity);
+  const questionOpen = useQuestionOpen(agent.id, agent.exit ? undefined : agent.ptyId);
+  const queuedCount = useStore(s => s.messageQueues[agent.id]?.length ?? 0);
   const [tab, setTab] = useState<CCTab>(fullscreen ? 'terminal' : 'chat');
+  const reportLibrary = useOfficeReportLibrary();
+  const reportFlow = useReportFlow();
+  const activeReports = unreadReportCount(reportLibrary, reportFlow);
+  const showSetupNotice = !!agent.neverStarted || (!agent.provider && !agent.command && !agent.ptyId);
   // The trigger-history ledger has nothing to say until an outside party can
   // reach us, so its tab appears only once an org key or a webhook exists. This
   // is the first config-gated tab in the panel: TABS stays the canonical order
@@ -87,13 +110,13 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
     if (!showHistory && tab === 'trigger-history') setTab('terminal');
   }, [showHistory, tab]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const primary = new Set<CCTab>(['chat', 'tasks', 'human']);
+  const primary = new Set<CCTab>(['chat', 'reports', 'engine', 'human']);
   const visibleTabs = TABS.filter((item) =>
-    (fullscreen || advancedOpen || primary.has(item.key) || item.key === tab)
+    (fullscreen || advancedOpen || primary.has(item.key) || item.key === tab || questionOpen && item.key === 'terminal')
     && (item.key !== 'trigger-history' || showHistory)
   );
   const tabLabel = (item: typeof TABS[number]) =>
-    item.key === 'chat' ? 'Chat' : item.key === 'human' ? 'Approvals' : t(item.labelKey);
+    item.key === 'chat' ? 'Chat' : item.key === 'reports' ? 'Tasks & reports' : item.key === 'engine' ? 'CEO AI settings' : item.key === 'terminal' && questionOpen ? 'Sagutin ang tanong' : item.key === 'human' ? 'Questions' : t(item.labelKey);
 
   // External tab requests (the office task board → 'tasks', the boss-room
   // calendar → 'triggers'). seq-keyed so clicking again re-opens the tab even
@@ -101,7 +124,7 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
   const ccTabRequest = useStore((s) => s.ccTabRequest);
   useEffect(() => {
     if (!ccTabRequest) return;
-    const key = ccTabRequest.tab as CCTab;
+    const key = ['tasks', 'workflow', 'human'].includes(ccTabRequest.tab) ? 'reports' : ccTabRequest.tab as CCTab;
     if (!TABS.some((t) => t.key === key)) return;
     // Read the gate live rather than depending on it — as a dependency it would
     // re-fire a stale request the moment the tab appeared.
@@ -130,20 +153,33 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
   // Seeded from the god's own control state (the floor is kept in sync by
   // this single control, so any agent's state reflects the floor's).
   const [floorDeliveryPaused, setFloorDeliveryPaused] = useState(false);
+  const [deliveryKnown, setDeliveryKnown] = useState(false);
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const deliveryRevision = useRef(0);
   useEffect(() => {
     let alive = true;
-    window.cth.controlSnapshot(agent.id)
-      .then((s) => { if (alive && s) setFloorDeliveryPaused(s.autoDeliveryPaused); })
-      .catch(() => { /* none */ });
-    return () => { alive = false; };
+    const refresh = () => {
+      const revision = deliveryRevision.current;
+      window.cth.controlSnapshot(agent.id)
+        .then((s) => { if (alive && revision === deliveryRevision.current) { setDeliveryKnown(!!s); if (s) setFloorDeliveryPaused(s.autoDeliveryPaused); } })
+        .catch(() => { if (alive && revision === deliveryRevision.current) setDeliveryKnown(false); });
+    };
+    refresh();
+    const timer = setInterval(refresh, 2000);
+    return () => { alive = false; clearInterval(timer); };
   }, [agent.id]);
   const toggleFloorDelivery = async () => {
+    if (!deliveryKnown || deliveryBusy) return;
+    deliveryRevision.current++;
+    setDeliveryBusy(true);
     const next = !floorDeliveryPaused;
-    setFloorDeliveryPaused(next);
     const all = useStore.getState().agents;
-    // Check each agent's real snapshot and re-sync the switch if any failed (#530).
-    const { shown } = await applyFloorDelivery(all.map((a) => a.id), next, agent.id, window.cth);
-    if (shown !== null && shown !== next) setFloorDeliveryPaused(shown);
+    try {
+      const { shown } = await applyFloorDelivery(all.map((a) => a.id), next, agent.id, window.cth);
+      setDeliveryKnown(shown !== null);
+      if (shown !== null) setFloorDeliveryPaused(shown);
+    } catch { setDeliveryKnown(false); }
+    finally { deliveryRevision.current++; setDeliveryBusy(false); }
   };
 
   return (
@@ -152,11 +188,14 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
       noPadding
       style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 0, overflow: 'hidden', borderRadius: 14 }}
     >
+      <MemoryReceiptWatcher root={reportLibrary.root} />
       {/* Header */}
+      {/* Wraps: with a wide delivery label ("Checking delivery…", "Auto: paused") plus IDE, the cluster can be wider than
+          the docked panel, and the title was squeezed to "C…" with the cluster on top of the status badge. */}
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 8,
+        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px 8px',
         padding: '12px', background: 'var(--cth-cream-100)',
-        borderBottom: '1px solid var(--cth-ink-700)', flexShrink: 0
+        borderBottom: '1px solid var(--cth-ink-100)', flexShrink: 0
       }}>
         <div style={{
           width: 32, height: 32, background: `var(--cth-${agent.accent}-light)`,
@@ -169,26 +208,28 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
             sidebar width the old header wrapped its 24-char display-font title
             onto three lines and "runs the floor" word-per-line under the two
             wide buttons — everything here is single-line by construction. */}
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: '1 1 120px', minWidth: 0 }}>
           <div style={{
             fontFamily: 'var(--cth-font-ui)', fontWeight: 700, fontSize: 17, lineHeight: '22px', color: 'var(--cth-ink-900)',
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-          }}>{agent.isGod ? 'Office Manager' : agent.name}</div>
+          }}>{agent.isGod ? 'CEO' : agent.name}</div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 1, minWidth: 0 }}>
-            <PixelBadge status={agent.status} />
+            <PixelBadge status={questionOpen ? 'blocked' : activity?.status ?? agent.status} label={questionOpen ? 'Kailangan ng sagot mo' : activity?.label} />
             <span style={{
               fontSize: 12, color: 'var(--cth-ink-500)',
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis'
-            }}>{t('commandCenter.runsTheFloor', { name: agent.name })}</span>
+            }}>{questionOpen ? `${agent.name} is waiting for your answer` : activity?.detail ?? t('commandCenter.runsTheFloor', { name: agent.name })}</span>
           </div>
         </div>
         {/* v0.3.4: floor-wide auto-delivery lives HERE (one switch for every
             agent's queue), and the IDE opens from agent level, not the toolbar.
             Short labels — the tooltips carry the full explanation. */}
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0, marginInlineStart: 'auto' }}>
           <PixelButton
             variant={floorDeliveryPaused ? 'primary' : 'secondary'}
             size="sm"
+            disabled={!deliveryKnown || deliveryBusy}
+            title={floorDeliveryPaused ? 'Automatic delivery is paused. Click to resume pending tasks and reports.' : 'Automatic task and report delivery is running. Click to pause new deliveries; a current AI turn can continue.'}
             onClick={() => { void toggleFloorDelivery(); }}
           >
             <span
@@ -201,8 +242,7 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
                 : t('commandCenter.deliveryHoldAria')}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
-              <Icon name={floorDeliveryPaused ? 'pause' : 'play'} />
-              {floorDeliveryPaused ? t('commandCenter.deliveryPaused') : t('commandCenter.deliveryAuto')}
+              <DeliveryStatus paused={deliveryKnown ? floorDeliveryPaused : null} pending={deliveryBusy} />
             </span>
           </PixelButton>
           {/* Floor-level surface with no agent of its own: the honest target is
@@ -256,7 +296,7 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
         flexWrap: fullscreen ? 'nowrap' : 'wrap',
         overflowX: fullscreen ? 'auto' : 'visible',
         padding: '6px 8px', background: 'var(--cth-cream-100)',
-        borderBottom: '1px solid var(--cth-ink-700)', flexShrink: 0
+        borderBottom: '1px solid var(--cth-ink-100)', flexShrink: 0
       }}>
         {visibleTabs.map((tabDef) => (
           <button
@@ -288,15 +328,21 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
       </div>
 
       {/* Body */}
+      {questionOpen && <PendingQuestionNotice name={agent.name} queued={queuedCount} answering={tab === 'terminal'} deliveryPaused={deliveryKnown ? floorDeliveryPaused : null} onAnswer={() => setTab('terminal')} />}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {tab === 'chat' && (
           <>
-            <div style={{ flex: 1, minHeight: 0, padding: 12, overflow: 'auto' }}>
-              <PixelButton variant="secondary" size="sm" onClick={() => setTab('terminal')}>
-                Open conversation &amp; engine setup
-              </PixelButton>
-            </div>
-            <MessageQueueComposer agent={agent} />
+            {activeReports > 0 && <div role="status" style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: 'var(--cth-mint-light)', flexShrink: 0 }}>
+              <span>{activeReports} unread {activeReports === 1 ? 'report' : 'reports'}</span>
+              <PixelButton size="sm" variant="secondary" onClick={() => setTab('reports')}>Open tasks &amp; reports</PixelButton>
+            </div>}
+            {showSetupNotice && <div style={{ padding: '8px 10px', flexShrink: 0 }}>
+              <p style={{ margin: '0 0 6px', fontSize: 12, lineHeight: '17px', color: 'var(--cth-ink-700)' }}>
+                Share your idea or attach files below. {agent.name} delegates through Sumeragi; the employees do the work and report back for review.
+              </p>
+              <p style={{ margin: 0, fontSize: 12, lineHeight: '17px', color: 'var(--cth-ink-700)' }}>Use the CEO AI settings tab to choose {agent.name}’s engine and model.</p>
+            </div>}
+            <NewTaskChat key={chatScope(agent, window.cth.platform)} agent={agent} />
           </>
         )}
         {tab === 'terminal' && (
@@ -322,19 +368,22 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
                   embedded={!fullscreen}
                 />
               </div>
-              <MessageQueueComposer agent={agent} />
+              <div hidden={questionOpen} style={{ flexShrink: 0 }}>
+                <MessageQueueComposer agent={agent} />
+              </div>
             </>
           ) : (
             <Centered>{t('commandCenter.noTerminal', { name: agent.name })}</Centered>
           )
         )}
         {tab === 'floor' && <FloorTab seed={dispatchSeed} />}
-        {tab === 'tasks' && <TasksKanban />}
+        {tab === 'engine' && <FloorTab key="ceo-engine" seed={dispatchSeed} engineOnly />}
+        {tab === 'reports' && <TaskBagsPanel library={reportLibrary} />}
         {tab === 'human' && <AskMeTab />}
         {tab === 'triggers' && <TriggersTab />}
         {tab === 'trigger-history' && <TriggerHistoryTab />}
         {tab === 'memory' && (
-          <MemoryTab godId={agent.id} who={selectedMemoryAgent ?? undefined} onWho={setSelectedMemoryAgent} />
+            <div style={{height:'100%',overflowY:'auto'}}><SavedWorkMemory /><MemoryTab godId={agent.id} who={selectedMemoryAgent ?? undefined} onWho={setSelectedMemoryAgent} /></div>
         )}
         {tab === 'graph' && (
           <MemoryGraphPanel
@@ -359,7 +408,7 @@ export function CommandCenterPanel({ agent, fullscreen = false }: { agent: Agent
 
 // ─── Floor tab — roster, model, dispatch, dirs, assistant ────────────────────
 
-function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
+function FloorTab({ seed, engineOnly = false }: { seed: { text: string; seq: number }; engineOnly?: boolean }) {
   const { t } = useTranslation();
   const rtl = useRtl();
   const agents = useStore((s) => s.agents);
@@ -690,9 +739,9 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
 
   return (
     <Scroll>
-      <Section title={t('commandCenter.dispatchViaMichael', { godName: godName.toUpperCase() })}>
+      {!engineOnly && <Section title={t('commandCenter.dispatchViaMichael', { godName: godName.toUpperCase() })}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-          <span style={{ fontFamily: 'var(--cth-font-display)', fontSize: 8, color: 'var(--cth-ink-500)', flexShrink: 0 }}>
+          <span style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, color: 'var(--cth-ink-500)', flexShrink: 0 }}>
             {t('commandCenter.suggestedOwner')}
           </span>
           <Select value={dispatchTo} onChange={setDispatchTo}>
@@ -716,10 +765,15 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
           </PixelButton>
           {dispatchMsg && <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{dispatchMsg}</span>}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title={t('commandCenter.agents')}>
-        {agents.map((a) => {
+      {engineOnly && <div style={{ fontSize: 12, lineHeight: '18px', marginBottom: 10, color: 'var(--cth-ink-700)' }}>
+        These settings are for {godName}, your CEO. Apply saves the selection and restarts the CEO with a fresh conversation. Other employees keep their own engine settings.
+        <div style={{ marginTop: 6 }}>For a Gemini API key, open Settings → Integrations → AI providers → Google Gemini → Save.</div>
+        <PixelButton variant="secondary" size="sm" onClick={() => openIntegrations(secretItem('GEMINI_API_KEY'))}>Open Gemini API key settings</PixelButton>
+      </div>}
+      <Section title={engineOnly ? 'CEO engine & model' : t('commandCenter.agents')}>
+        {agents.filter(a => !engineOnly || a.isGod).map((a) => {
           const agentProvider = inferAgentProvider(a.command, a.provider);
           const agentPreset = providerPreset(agentProvider);
           const sample = samples[a.id];
@@ -773,17 +827,18 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
               >{a.name}{a.isGod ? t('commandCenter.godTag') : ''}</button>
               <PixelBadge status={armed ? 'looping' : a.status} />
               {armed && <span title={breaker?.reason} style={{ color: 'var(--cth-coral)', fontSize: 12 }}>⚠</span>}
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--cth-ink-500)' }}>
+              <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--cth-ink-500)' }}>
                 {t('commandCenter.toolCalls', { count: toolCounts[a.id] ?? 0 })}
               </span>
               {!a.isGod && <TokenLimitEditor value={agentCap} onSet={(n) => setAgentCap(a.id, n)} />}
             </div>
-            <div style={{ fontSize: 11, color: 'var(--cth-ink-500)', wordBreak: 'break-all' }}>{a.cwd}</div>
+            {!engineOnly && <>
+            <div style={{ fontSize: 12, color: 'var(--cth-ink-500)', wordBreak: 'break-all' }}>{a.cwd}</div>
             {/* Live telemetry (folded in from the old Fleet tab) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {hasSpark ? (
                 <span style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 10, color: 'var(--cth-ink-500)', flexShrink: 0 }}>{rateLabel}</span>
+                  <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-500)', flexShrink: 0 }}>{rateLabel}</span>
                   <Sparkline series={sparkSeries} />
                 </span>
               ) : (
@@ -791,11 +846,11 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
               )}
               {lastTool[a.id] && (
                 <span style={{
-                  fontSize: 10, lineHeight: '14px', padding: '0 5px', flexShrink: 0,
+                  fontSize: 12, lineHeight: '17px', padding: '0 5px', flexShrink: 0,
                   background: 'var(--cth-paper-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)', color: 'var(--cth-ink-700)'
                 }}>{lastTool[a.id]}</span>
               )}
-              <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-900)', textAlign: 'right', flexShrink: 0 }}>{fmtTokens(tokens)} {t('costHud.tok')}</span>
+              <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-900)', textAlign: 'right', flexShrink: 0 }}>{fmtTokens(tokens)} {t('costHud.tok')}</span>
               {/* Against the agent's own cap, when it has one: work tokens, as the breaker counts them. */}
               {capPct !== null && (
                 <>
@@ -811,7 +866,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                   >
                     <div style={{ width: `${capPct}%`, height: '100%', background: capColor }} />
                   </div>
-                  <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)', width: 30, textAlign: 'right' }}>{capPct}%</span>
+                  <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-500)', width: 30, textAlign: 'right' }}>{capPct}%</span>
                 </>
               )}
             </div>
@@ -822,13 +877,13 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                 spend, this one is headroom before compaction. */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ flex: 1 }} />
-              <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 10, color: 'var(--cth-ink-300)', flexShrink: 0 }}>{t('commandCenter.ctx')}</span>
+              <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-300)', flexShrink: 0 }}>{t('commandCenter.ctx')}</span>
               {a.contextTokens !== undefined && a.contextLimit ? (() => {
                 const cpct = Math.min(100, Math.round((a.contextTokens! / a.contextLimit!) * 100));
                 const ccolor = cpct >= 88 ? 'var(--cth-coral)' : cpct >= 75 ? 'var(--cth-lemon)' : `var(--cth-${a.accent})`;
                 return (
                   <>
-                    <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-900)', width: 56, textAlign: 'right' }}>
+                    <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-900)', width: 56, textAlign: 'right' }}>
                       {fmtTokens(a.contextTokens!)}
                     </span>
                     <div
@@ -841,15 +896,16 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                     >
                       <div style={{ width: `${cpct}%`, height: '100%', background: ccolor }} />
                     </div>
-                    <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)', width: 30, textAlign: 'right' }}>{cpct}%</span>
+                    <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-500)', width: 30, textAlign: 'right' }}>{cpct}%</span>
                   </>
                 );
               })() : (
-                <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-300)' }}>
+                <span style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-300)' }}>
                   {t('commandCenter.noStatusTick')}
                 </span>
               )}
             </div>
+            </>}
             {/* Non-god agents get the cross-provider model picker + restart controls
                 here. The GOD agent's model lives in the engine row below
                 (provider+model+apply), so we DON'T render this second selector for
@@ -902,7 +958,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                   </optgroup>
                 ))}
               </Select>
-              <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>
+              <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>
                 {restarting === a.id
                   ? t('common.restarting')
                   : t('commandCenter.modelRestarts', { provider: agentPreset.label })}
@@ -948,23 +1004,24 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                 >
                   {restarting === a.id ? t('common.restarting') : t('commandCenter.restartOnLine')}
                 </PixelButton>
-                <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>
+                <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>
                   {draftDirty ? t('pro.agent.restartToApply') : t('commandCenter.commandLineHint')}
                 </span>
               </div>
             </div>
             )}
             {restartErrors[a.id] && (
-              <div style={{ fontSize: 11, color: 'var(--cth-coral)' }}>
+              <div style={{ fontSize: 12, color: 'var(--cth-coral)' }}>
                 {restartErrors[a.id]}
               </div>
             )}
             {a.isGod && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 11, color: 'var(--cth-ink-500)', flexShrink: 0 }}>{t('commandCenter.engine')}</span>
+                <span style={{ fontSize: 12, color: 'var(--cth-ink-500)', flexShrink: 0 }}>{t('commandCenter.engine')}</span>
                 <Select
+                  ariaLabel="CEO engine"
                   value={engineProvider}
-                  disabled={restarting === a.id}
+                  disabled={!floorConfig || restarting === a.id}
                   onChange={(v) => {
                     const p = v as AgentProvider;
                     setEngineProvider(p);
@@ -981,8 +1038,9 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                   ))}
                 </Select>
                 <Select
+                  ariaLabel="CEO model"
                   value={engineModel ?? ''}
-                  disabled={restarting === a.id}
+                  disabled={!floorConfig || restarting === a.id}
                   onChange={(v) => setEngineModel(v || undefined)}
                 >
                   {modelsForProvider(engineProvider).map((m) => (
@@ -992,7 +1050,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                 <PixelButton
                   variant="secondary"
                   size="sm"
-                  disabled={restarting === a.id}
+                  disabled={!floorConfig || restarting === a.id}
                   onClick={async () => {
                     const currentProvider = inferAgentProvider(a.command, a.provider);
                     if (engineProvider !== currentProvider) {
@@ -1021,11 +1079,12 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
           </div>
           );
         })}
+        {!engineOnly && <>
         {/* Fleet summary band */}
         <div style={{
           display: 'flex', gap: 14, marginTop: 2, padding: '6px 8px',
           background: 'var(--cth-cream-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)',
-          fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-900)', flexWrap: 'wrap'
+          fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-900)', flexWrap: 'wrap'
         }}>
           <span>Σ <strong>{fmtTokens(sumTokens)}</strong> {t('costHud.tok')}</span>
           <span style={{ color: 'var(--cth-ink-700)' }}>{t('commandCenter.fleetInputs', { value: fmtTokens(sumInput), pct: fleetCachePct })}</span>
@@ -1036,8 +1095,10 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
             {t('commandCenter.telemetryNote')}
           </Muted>
         </div>
+        </>}
       </Section>
 
+      {!engineOnly && <>
       <ArchivedSection />
 
 
@@ -1095,7 +1156,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                     {issue.labels.map((label) => (
                       <span key={label} style={{
-                        fontSize: 10, lineHeight: '14px', padding: '0 5px',
+                        fontSize: 12, lineHeight: '17px', padding: '0 5px',
                         background: 'var(--cth-cream-200)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
                         color: 'var(--cth-ink-700)'
                       }}>{label}</span>
@@ -1107,6 +1168,7 @@ function FloorTab({ seed }: { seed: { text: string; seq: number } }) {
           </>
         )}
       </Section>
+      </>}
     </Scroll>
   );
 }
@@ -1153,7 +1215,7 @@ function ArchivedSection() {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-700)' }}>{a.name}</div>
-              <div style={{ fontSize: 11, color: 'var(--cth-ink-500)', wordBreak: 'break-all' }}>{a.cwd}</div>
+              <div style={{ fontSize: 12, color: 'var(--cth-ink-500)', wordBreak: 'break-all' }}>{a.cwd}</div>
             </div>
             {/* God has its own boot path (useHive); only workers reopen here. */}
             {!a.isGod && (
@@ -1171,7 +1233,7 @@ function ArchivedSection() {
             ><Icon name="x" /></button>
           </div>
           {errors[a.id] && (
-            <div style={{ fontSize: 11, color: 'var(--cth-coral)', wordBreak: 'break-word' }}>{errors[a.id]}</div>
+            <div style={{ fontSize: 12, color: 'var(--cth-coral)', wordBreak: 'break-word' }}>{errors[a.id]}</div>
           )}
         </div>
       ))}
@@ -1240,7 +1302,7 @@ function MemoryTab({ godId, who: controlledWho, onWho }: { godId: string; who?: 
           <div style={{ marginTop: 6 }}>
             {textResults.map((r, i) => (
               <div key={i} style={{ marginBottom: 4 }}>
-                <div style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 11, color: 'var(--cth-ink-500)' }}>{r.source}</div>
+                <div style={{ fontFamily: 'var(--cth-font-mono)', fontSize: 12, color: 'var(--cth-ink-500)' }}>{r.source}</div>
                 <Pre>{r.excerpt}</Pre>
               </div>
             ))}
@@ -1315,9 +1377,9 @@ function TokenLimitEditor({ value, onSet }: { value?: number; onSet: (tokens: nu
         title={t('commandCenter.tokenLimitTitle', 'Set this agent\'s token limit (work tokens: input, output and cache writes; cache reads do not count)')}
         style={{
           flexShrink: 0, padding: '1px 6px', border: 'none', cursor: 'pointer',
-          background: value && value > 0 ? 'var(--cth-lemon)' : 'var(--cth-cream-200)',
+          background: value && value > 0 ? 'var(--cth-accent)' : 'var(--cth-cream-200)',
           boxShadow: `inset 0 0 0 1px ${value && value > 0 ? 'var(--cth-ink-900)' : 'var(--cth-ink-700)'}`,
-          fontFamily: 'var(--cth-font-ui)', fontSize: 11, color: 'var(--cth-ink-900)'
+          fontFamily: 'var(--cth-font-ui)', fontSize: 12, color: 'var(--cth-ink-900)'
         }}
       >{value && value > 0
         ? t('commandCenter.tokenLimit', { value: fmtTokens(value), defaultValue: 'limit {{value}}' })
@@ -1339,13 +1401,13 @@ function TokenLimitEditor({ value, onSet }: { value?: number; onSet: (tokens: nu
         style={{
           width: 84, padding: '2px 4px', background: 'var(--cth-paper-100)', border: 'none',
           boxShadow: 'inset 0 0 0 1px var(--cth-ink-100)', fontFamily: 'var(--cth-font-mono)',
-          fontSize: 11, color: 'var(--cth-ink-900)', outline: 'none'
+          fontSize: 12, color: 'var(--cth-ink-900)', outline: 'none'
         }}
       />
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()} onClick={commit} title={t('commandCenter.saveLimit')}
-        style={{ flexShrink: 0, padding: '1px 5px', border: 'none', cursor: 'pointer', background: 'var(--cth-mint)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)', fontSize: 11, color: 'var(--cth-ink-900)' }}
+        style={{ flexShrink: 0, padding: '1px 5px', border: 'none', cursor: 'pointer', background: 'var(--cth-mint)', boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)', fontSize: 12, color: 'var(--cth-ink-900)' }}
       >✓</button>
     </span>
   );
@@ -1421,7 +1483,7 @@ function Scroll({ children }: { children: React.ReactNode }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div style={{ marginBottom: 14 }}>
-      <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 9, lineHeight: '12px', color: 'var(--cth-ink-500)', marginBottom: 6 }}>{title}</div>
+      <div style={{ fontFamily: 'var(--cth-font-display)', fontSize: 11, lineHeight: '15px', color: 'var(--cth-ink-500)', marginBottom: 6 }}>{title}</div>
       {children}
     </div>
   );
@@ -1459,11 +1521,12 @@ const textareaStyle: React.CSSProperties = {
   color: 'var(--cth-ink-900)', outline: 'none', boxSizing: 'border-box'
 };
 
-function Select({ value, onChange, disabled, children }: {
-  value: string; onChange: (v: string) => void; disabled?: boolean; children: React.ReactNode;
+function Select({ value, onChange, disabled, children, ariaLabel }: {
+  value: string; onChange: (v: string) => void; disabled?: boolean; children: React.ReactNode; ariaLabel?: string;
 }) {
   return (
     <select
+      aria-label={ariaLabel}
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}

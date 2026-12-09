@@ -1,0 +1,16 @@
+{
+  "baseline": [
+    "# tests 924",
+    "# pass 813",
+    "# fail 100",
+    "# skipped 11"
+  ],
+  "final": [
+    "# tests 955",
+    "# pass 844",
+    "# fail 100",
+    "# skipped 11"
+  ],
+  "new_failures": [],
+  "resolved_failures": []
+}

@@ -56,8 +56,9 @@ function readingHistory(term: { buffer: { active: { viewportY: number; baseY: nu
 type PtyTheme = 'light' | 'dark';
 
 const zoomBtnStyle: CSSProperties = {
-  width: 18,
-  height: 18,
+  width: 22,
+  height: 22,
+  borderRadius: 6,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -444,12 +445,14 @@ export function PtyTerminalView({ ptyId, onStreamData, onUserPrompt, onToggleFul
         paddingTop: embedded ? 6 : 0
       }}>
         <span style={{
-          width: 8, height: 8, background: 'var(--cth-mint)',
+          width: 8, height: 8, flexShrink: 0, borderRadius: '50%', background: 'var(--cth-mint)',
           boxShadow: 'inset 0 0 0 1px var(--cth-ink-300)',
           animation: 'cth-pulse 1200ms steps(2, end) infinite'
         }} />
-        live · pty {ptyId}
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
+        {/* One line, always: the raw id ("pty-lichty-mxaanqsv") is long and used to wrap or run under the zoom
+            buttons in the docked panel. It truncates here and the whole id is in the tooltip. */}
+        <span title={`pty ${ptyId}`} style={{ minWidth: 0, flex: '0 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>live · pty {ptyId}</span>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
           {/* v0.3.4: the theme + enter-fullscreen buttons moved to the TITLE BAR
               (top right) — more accessible, and the theme now darkens the whole
               app. Only the EXIT affordance stays here, in fullscreen. */}
@@ -462,7 +465,7 @@ export function PtyTerminalView({ ptyId, onStreamData, onUserPrompt, onToggleFul
           <button
             onClick={resetZoom}
             title="Reset zoom (Cmd 0)"
-            style={{ ...zoomBtnStyle, width: 'auto', padding: '0 4px', minWidth: 28 }}
+            style={{ ...zoomBtnStyle, width: 'auto', padding: '0 6px', minWidth: 38, whiteSpace: 'nowrap' }}
           >{fontSize}px</button>
           <button
             onClick={() => zoom(1)}
@@ -474,7 +477,7 @@ export function PtyTerminalView({ ptyId, onStreamData, onUserPrompt, onToggleFul
             <button
               onClick={onToggleFullscreen}
               title="Exit focus mode (Esc)"
-              style={{ ...zoomBtnStyle, width: 22, height: 22, marginLeft: 4 }}
+              style={{ ...zoomBtnStyle, marginLeft: 4 }}
             >
               <Icon name="minimize" />
             </button>

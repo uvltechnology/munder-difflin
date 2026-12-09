@@ -46,6 +46,7 @@ import type { HarnessConfig } from '../main/config';
 import type * as ConfigModule from '../main/config';
 import type * as IntegrationsModule from '../main/integrations';
 import { githubStartEnv, githubToken } from '../shared/githubToken';
+import { geminiStartEnv } from '../shared/geminiStartEnv';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { CliMissingState } from '../shared/cliMissing';
 
@@ -758,6 +759,10 @@ export function createSpawnAgent<O extends PtyOwner>(d: SpawnDeps<O>): (opts: Ag
         extra.OPENCODE_CONFIG_CONTENT = JSON.stringify(oc);
       }
       opts.env = { ...(opts.env ?? {}), ...extra };
+    }
+    if (opts.hive && provider === 'gemini') {
+      opts.env = { ...(opts.env ?? {}), ...geminiStartEnv(provider,
+        () => integrations.getSecret(providerKeyRef('google'), { kind: 'env' })) };
     }
     // Custom secrets (Settings > Keys & Secrets): every agent,
     // whatever its CLI, gets each one as the env var of its name. Read MAIN ONLY

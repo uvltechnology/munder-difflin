@@ -77,7 +77,9 @@ export function AgentControlStrip({ agentId }: { agentId: string }) {
       padding: '6px 8px', background: 'var(--cth-paper-100)',
       borderBottom: '1px solid var(--cth-ink-300)', flexShrink: 0
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      {/* Wraps: in the docked sidebar these three buttons plus the status chips are wider than the
+          panel, and a no-wrap row clipped "block tools" and "stop after this step" off the edge. */}
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
         {/* Neither of these kills anything, and the old two-word labels never
             said so — the difference is WHEN the agent stops and whether it keeps
             its session. Say the consequence on the button, the detail on hover. */}
@@ -109,22 +111,25 @@ export function AgentControlStrip({ agentId }: { agentId: string }) {
         {/* v0.3.4: the auto-delivery switch moved to the god's Command Center
             header — ONE floor-wide control instead of a per-agent toggle. */}
         {snap?.autoDeliveryPaused && (
-          <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>{t('agentControl.deliveryPaused')}</span>
+          <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{t('agentControl.deliveryPaused')}</span>
         )}
-        {snap?.halted && <span style={{ fontSize: 11, color: 'var(--cth-coral)' }}>{t('agentControl.halting')}</span>}
-        {!!snap?.pendingSteers && <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>{t('agentControl.steersQueued', { count: snap.pendingSteers })}</span>}
+        {snap?.halted && <span style={{ fontSize: 12, color: 'var(--cth-coral)' }}>{t('agentControl.halting')}</span>}
+        {!!snap?.pendingSteers && <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{t('agentControl.steersQueued', { count: snap.pendingSteers })}</span>}
       </div>
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         <input
           className="cth-input"
+          title={t('agentControl.steerHint', 'Arrives as context on its next turn. Nothing is typed into its terminal.')}
           value={steer}
           onChange={(e) => setSteer(e.target.value)}
           onKeyDown={(e) => { if (isComposingKey(e)) return; if (e.key === 'Enter') sendSteer(); }}
           placeholder={t('agentControl.steerPlaceholder')}
           style={{
-            flex: 1, padding: '4px 6px', background: 'var(--cth-paper-100)', border: 'none',
+            // 150px basis: the note box takes the whole row when the panel is narrow and the
+            // steer button wraps under it, instead of the placeholder being squeezed to a few letters.
+            flex: '1 1 150px', minWidth: 0, padding: '5px 8px', background: 'var(--cth-paper-100)', border: 'none',
             fontFamily: 'var(--cth-font-ui)',
-            fontSize: 12, color: 'var(--cth-ink-900)', outline: 'none'
+            fontSize: 13, color: 'var(--cth-ink-900)', outline: 'none'
           }}
         />
         <PixelButton variant="secondary" size="sm" onClick={sendSteer} disabled={!steer.trim()}>
@@ -135,7 +140,7 @@ export function AgentControlStrip({ agentId }: { agentId: string }) {
           >{t('agentControl.steer')}</span>
         </PixelButton>
       </div>
-      {note && <span style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>{note}</span>}
+      {note && <span style={{ fontSize: 12, color: 'var(--cth-ink-500)' }}>{note}</span>}
     </div>
   );
 }

@@ -1,0 +1,112 @@
+{
+  "checkedAt": "2026-12-05T11:47:06.152Z",
+  "root": "D:/Logica Virtual Office",
+  "registered": 13,
+  "roles": [
+    {
+      "id": "god",
+      "name": "Setsuna",
+      "job": "CEO",
+      "sessionStarted": true,
+      "sleeping": false
+    },
+    {
+      "id": "sumeragi-mxa72yag",
+      "name": "Sumeragi",
+      "job": "Office Manager",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "ian-mxa7o9tq",
+      "name": "Ian",
+      "job": "Developer",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "feldt-mxaamumd",
+      "name": "Feldt",
+      "job": "Quotes & Follow-ups",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "tieria-mxaan02x",
+      "name": "Tieria",
+      "job": "SEO Specialist",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "aeolia-mxaan65y",
+      "name": "Aeolia",
+      "job": "Ads & Analytics",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "lockon-mxaangjr",
+      "name": "Lockon",
+      "job": "Inquiries & Consultation",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "mileina-mxaanlvx",
+      "name": "Mileina",
+      "job": "Booking & Handoff",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "lichty-mxaanqsv",
+      "name": "Lichty",
+      "job": "Social Media Specialist",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "wang-liu-mei-mxaao0tj",
+      "name": "Wang Liu Mei",
+      "job": "Partnerships & Lead Research",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "louise-mxaaoakn",
+      "name": "Louise",
+      "job": "Production Coordinator",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "marina-mxaaoo1l",
+      "name": "Marina",
+      "job": "Graphic Designer",
+      "sessionStarted": true,
+      "sleeping": true
+    },
+    {
+      "id": "graham-mxaaotab",
+      "name": "Graham",
+      "job": "QA/QC Specialist",
+      "sessionStarted": true,
+      "sleeping": true
+    }
+  ],
+  "realQaRun": {
+    "submittedAt": "2026-12-05T11:20:00.571Z",
+    "stoppedAt": "2026-12-05T11:20:30.214Z",
+    "output": "D:\\Logica Virtual Office\\workflow-checks\\full-roster-qa.md"
+  },
+  "nativeObservations": [
+    "After the user corrections, only two workers at once lay horizontally over the actual mattresses with Zs; no floor sleepers.",
+    "Idle workers distributed and rotated among pantry, PlayStation and billiards with room labels and cup/controller/cue effects.",
+    "Graham received a real local QA prompt through the normal UI queue, with submitted/hook and Stop evidence recorded above.",
+    "During the real local QA run Graham was working with a Bash step and had left leisure to sit at his Production desk; after Stop he resumed an idle room visit.",
+    "All thirteen roles persisted after the app restart in the same D: office. Resource-sleeping engines participated in varied random idle activities.",
+    "The new central board-game table showed paired chess/checkers, including Ian and Feldt and later other pairs, and an empty/waiting board between games."
+  ],
+  "limits": "Local office registration, engine activity and cosmetic room behavior. This does not establish customer/data integrations or published source."
+}

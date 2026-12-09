@@ -14,6 +14,9 @@ import type { HiveTask } from './TasksKanban';
 import { type HarnessConfig } from '@/store/config';
 import { useRestoreTeam } from '@/hooks/useRestoreTeam';
 import { useRtl } from '@/i18n/useDirection';
+import { useOfficeActivity } from '@/store/officeActivity';
+import { agentStatusView } from './agentRow/officeActivityView';
+import { useWorkerPresence } from '@/store/workerPresence';
 
 export interface AgentStripProps {
   /** Needed to rebuild a spawn command when a restorable agent predates the
@@ -181,7 +184,7 @@ export function AgentStrip({ config }: AgentStripProps) {
             position: 'fixed', right: restoreMenuPos.right, bottom: restoreMenuPos.bottom,
             zIndex: 350, minWidth: 240, maxHeight: '50vh', overflowY: 'auto',
             background: 'var(--cth-cream-50)',
-            boxShadow: '0 0 0 2px var(--cth-ink-900), 3px 4px 0 0 rgba(26,19,32,0.22)',
+            boxShadow: '0 0 0 2px var(--cth-brand), var(--cth-shadow-md)',
             padding: 8, display: 'flex', flexDirection: 'column', gap: 6,
             fontFamily: 'var(--cth-font-ui)'
           }}>
@@ -282,6 +285,8 @@ const StripEntry = memo(function StripEntry({
   const { t } = useTranslation();
   const rtl = useRtl();
   const agent = useAgent(id);
+  const roomActivity = useOfficeActivity(s => s.byId[id]);
+  const presence = useWorkerPresence(id);
   const select = useStore(s => s.select);
   const openTaskDetail = useStore(s => s.openTaskDetail);
   const renameAgent = useStore(s => s.renameAgent);
@@ -324,11 +329,15 @@ const StripEntry = memo(function StripEntry({
       }}
     >
       <AgentCard
+        agentId={id}
         draggable
         name={agent.name}
+        role={agent.description}
         character={agent.character}
         accent={agent.accent}
         status={agent.status}
+        officeActivity={agentStatusView(agent, roomActivity, false, presence)}
+        assignedWork={presence?.assigned}
         ptyId={agent.ptyId}
         project={agent.project}
         action={agent.action}
@@ -379,7 +388,7 @@ const StripEntry = memo(function StripEntry({
                 position: 'fixed', left, bottom, width, zIndex: 350,
                 padding: 10, boxSizing: 'border-box',
                 background: 'var(--cth-paper-100)',
-                boxShadow: 'inset 0 0 0 1px var(--cth-ink-300), 3px 3px 0 rgba(26,19,32,0.14)',
+                boxShadow: 'inset 0 0 0 1px var(--cth-ink-300), var(--cth-shadow-lg)',
                 display: 'flex', flexDirection: 'column', gap: 6
               }}
             >

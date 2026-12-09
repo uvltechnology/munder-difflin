@@ -1,0 +1,20 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const readLog = filename => {
+  const bytes = fs.readFileSync(filename);
+  return bytes.toString(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '').replace(/\r/g, '');
+};
+const previous = readLog(path.join(__dirname, '../261205-myi-ceo-delegation-through-sumeragi-with-emp/verification/final-suite.log'));
+const current = readLog(path.join(__dirname, 'full-suite.log'));
+const failures = log => [...log.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map(m => m[1]).sort();
+const summary = log => [...log.matchAll(/^# (tests|pass|fail|skipped) (\d+)$/gm)].map(m => m[0]);
+const before = failures(previous), after = failures(current);
+assert.ok(before.length >= 99, 'Read prior failure titles, including nested tests');
+assert.ok(after.length >= 99, 'Read current failure titles, including nested tests');
+assert.ok(summary(previous).includes('# fail 100'));
+assert.ok(summary(current).includes('# fail 100'));
+const result = { baseline: summary(previous), current: summary(current), newFailures: after.filter(t => !before.includes(t)), resolvedFailures: before.filter(t => !after.includes(t)), sameFailureTitles: JSON.stringify(before) === JSON.stringify(after) };
+fs.writeFileSync(path.join(__dirname, 'suite-comparison.json'), JSON.stringify(result, null, 2) + '\n');
+assert.equal(result.sameFailureTitles, true);
+console.log(JSON.stringify(result, null, 2));
