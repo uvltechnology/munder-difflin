@@ -1,5 +1,7 @@
 const numeric=value=>typeof value==='string'&&/^\d{1,40}$/.test(value);
 const postId=value=>typeof value==='string'&&/^\d{1,40}(?:_\d{1,40})?$/.test(value);
+// Instagram AI info label: sent only when true and never on carousel children (Meta rejects it there); omitted otherwise so other payloads are unchanged.
+const aiLabel=pkg=>pkg.aiGenerated===true?{is_ai_generated:true}:{};
 function uncertain(message){const error=new Error(message);error.uncertain=true;return error;}
 export function marketingBlockers(pkg,d){
   if(!['facebook','instagram'].includes(d.provider))return ['Server API publishing for '+d.provider+' is not connected; this destination remains selected'];
@@ -71,8 +73,8 @@ export function createMarketingProviders({fetcher=fetch,checkAccounts,now=Date.n
         if(pkg.media.length>1){
           const children=[...(ctx.saved.children??[])];for(let i=children.length;i<pkg.media.length;i++){const m=pkg.media[i],link=ctx.media.grant(m.id,job.id).url;const result=await write(ctx,'create-child-'+i,d.accountId+'/media',{is_carousel_item:true,...(m.mime==='image/jpeg'?{image_url:link}:{video_url:link,media_type:'VIDEO'})});if(!numeric(result.id))throw uncertain('Instagram child ID missing');children.push(result.id);ctx.checkpoint({children:[...children],intent:null});}
           for(const child of children){const status=await get(ctx,child+'?fields=status_code');if(status.status_code==='IN_PROGRESS')return null;if(status.status_code!=='FINISHED')throw new Error('Instagram carousel child is not ready: '+String(status.status_code));}
-          const result=await write(ctx,'create-carousel',d.accountId+'/media',{media_type:'CAROUSEL',children:children.join(','),caption:pkg.caption});recordId(ctx,result.id,'containerId');
-        }else{const m=pkg.media[0],link=ctx.media.grant(m.id,job.id).url,result=await write(ctx,'create-container',d.accountId+'/media',{caption:pkg.caption,...(m.mime==='image/jpeg'?{image_url:link}:{video_url:link,media_type:'REELS',share_to_feed:true})});recordId(ctx,result.id,'containerId');}
+          const result=await write(ctx,'create-carousel',d.accountId+'/media',{media_type:'CAROUSEL',children:children.join(','),caption:pkg.caption,...aiLabel(pkg)});recordId(ctx,result.id,'containerId');
+        }else{const m=pkg.media[0],link=ctx.media.grant(m.id,job.id).url,result=await write(ctx,'create-container',d.accountId+'/media',{caption:pkg.caption,...aiLabel(pkg),...(m.mime==='image/jpeg'?{image_url:link}:{video_url:link,media_type:'REELS',share_to_feed:true})});recordId(ctx,result.id,'containerId');}
       }
       const status=await get(ctx,ctx.saved.containerId+'?fields=status_code');if(status.status_code==='IN_PROGRESS')return null;if(status.status_code!=='FINISHED')throw new Error('Instagram container is not ready: '+String(status.status_code));
       await verify(ctx);ctx.checkpoint({publishSubmitted:true});const result=await write(ctx,'publish',d.accountId+'/media_publish',{creation_id:ctx.saved.containerId});recordId(ctx,result.id,'id');

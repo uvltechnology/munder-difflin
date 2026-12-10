@@ -21,3 +21,35 @@ test('Facebook relative receipt paths become pinned HTTPS permalinks and externa
  assert.equal((await p.reconcile(c)).url,'https://www.facebook.com/reel/123/');
  link='//evil.test/reel/123';await assert.rejects(p.reconcile(c),/URL|permalink|trusted/i);
 });
+
+// LVO-83: Instagram AI info label. All HTTP is a local fake; nothing here reaches Meta.
+function igFetcher(writes,{reelId='555'}={}){let n=0;return async(url,opts)=>{if(opts.method==='POST'){writes.push({path:new URL(url).pathname,body:Object.fromEntries(opts.body)});return Response.json({id:String(++n)});}if(url.includes('status_code'))return Response.json({status_code:'FINISHED'});return Response.json({id:reelId,owner:{id:'888'},caption:'Exact caption',permalink:'https://www.instagram.com/reel/Verified/',timestamp:'2027-01-15T08:00:00Z'});};}
+function igReel(aiGenerated){const c=context('instagram',[{id:'a'.repeat(64),mime:'video/mp4',bytes:4}]);c.destination.format='reel';if(aiGenerated!==undefined)c.job.package.aiGenerated=aiGenerated;return c;}
+function igCarousel(aiGenerated){const img=ch=>({id:ch.repeat(64),mime:'image/jpeg',bytes:100,width:1000,height:1000});const c=context('instagram',[img('a'),img('b')]);c.job.package.aiGenerated=aiGenerated;return c;}
+
+test('Instagram Reel container carries is_ai_generated=true only when the package is AI-generated',async()=>{
+ const writes=[];const c=igReel(true);await make(igFetcher(writes,{reelId:'3'})).publish(c);
+ assert.equal(writes[0].path,'/v27.0/888/media');
+ assert.deepEqual(writes[0].body,{caption:'Exact caption',is_ai_generated:'true',video_url:'https://sales.example.test/marketing-media/'+'a'.repeat(64),media_type:'REELS',share_to_feed:'true'});
+ assert.equal(writes[1].path,'/v27.0/888/media_publish');assert.equal('is_ai_generated' in writes[1].body,false);
+});
+test('Instagram Reel container payload is unchanged when the package is not AI-generated',async()=>{
+ for(const flag of [false,undefined,'true',1,null]){const writes=[];const c=igReel(flag);if(flag===undefined)delete c.job.package.aiGenerated;await make(igFetcher(writes,{reelId:'3'})).publish(c);
+  assert.deepEqual(Object.keys(writes[0].body).sort(),['caption','media_type','share_to_feed','video_url'],'flag '+String(flag));}
+});
+test('Instagram image container also carries the label when AI-generated',async()=>{
+ const writes=[];const c=context('instagram',[{id:'a'.repeat(64),mime:'image/jpeg',bytes:100,width:1000,height:1000}]);c.job.package.aiGenerated=true;await make(igFetcher(writes,{reelId:'2'})).publish(c);
+ assert.equal(writes[0].body.is_ai_generated,'true');assert.equal(writes[0].body.image_url.startsWith('https://sales.example.test/'),true);
+});
+test('Instagram carousel puts the label on the parent container only, never on children',async()=>{
+ const on=[];await make(igFetcher(on,{reelId:'4'})).publish(igCarousel(true));
+ assert.equal(on[0].body.is_carousel_item,'true');assert.equal(on[1].body.is_carousel_item,'true');
+ assert.equal('is_ai_generated' in on[0].body,false);assert.equal('is_ai_generated' in on[1].body,false);
+ assert.equal(on[2].body.media_type,'CAROUSEL');assert.equal(on[2].body.is_ai_generated,'true');
+ const off=[];await make(igFetcher(off,{reelId:'4'})).publish(igCarousel(false));
+ assert.equal(off.some(w=>'is_ai_generated' in w.body),false);
+});
+test('Facebook Reel label behaviour is unchanged (explicit true/false on finish)',async()=>{
+ for(const flag of [true,false]){let finish;const p=make(async(url,opts)=>{if(opts.method==='POST'){if(url.includes('rupload.facebook.com'))return Response.json({success:true});if(opts.body.get('upload_phase')==='start')return Response.json({video_id:'123'});finish=Object.fromEntries(opts.body);return Response.json({success:true});}return Response.json(url.includes('fields=status')?{status:{video_status:'ready'}}:{id:'123',from:{id:'999'},description:'Exact caption',published:true,permalink_url:'https://www.facebook.com/reel/123/'});});
+  const c=context('facebook',[{id:'a'.repeat(64),mime:'video/mp4',bytes:4}]);c.destination.format='reel';c.job.package.aiGenerated=flag;await p.publish(c);assert.equal(finish.is_ai_generated,String(flag));}
+});
